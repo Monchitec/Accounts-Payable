@@ -241,10 +241,12 @@
     navSearchBtn: document.getElementById("navSearchBtn"),
     navAuditBtn: document.getElementById("navAuditBtn"),
     navOcrBtn: document.getElementById("navOcrBtn"),
+    navLabelsBtn: document.getElementById("navLabelsBtn"),
     navSettingsBtn: document.getElementById("navSettingsBtn"),
     searchView: document.getElementById("searchView"),
     auditView: document.getElementById("auditView"),
     ocrView: document.getElementById("ocrView"),
+    labelsView: document.getElementById("labelsView"),
     settingsView: document.getElementById("settingsView"),
 
     // Search Vendor View
@@ -503,7 +505,10 @@
 
   function setView(viewName) {
     state.activeView =
-      viewName === "audit" || viewName === "settings" || viewName === "ocr"
+      viewName === "audit" ||
+      viewName === "settings" ||
+      viewName === "ocr" ||
+      viewName === "labels"
         ? viewName
         : "search";
 
@@ -512,12 +517,18 @@
     if (dom.ocrView) {
       dom.ocrView.hidden = state.activeView !== "ocr";
     }
+    if (dom.labelsView) {
+      dom.labelsView.hidden = state.activeView !== "labels";
+    }
     dom.settingsView.hidden = state.activeView !== "settings";
 
     dom.navSearchBtn.classList.toggle("is-active", state.activeView === "search");
     dom.navAuditBtn.classList.toggle("is-active", state.activeView === "audit");
     if (dom.navOcrBtn) {
       dom.navOcrBtn.classList.toggle("is-active", state.activeView === "ocr");
+    }
+    if (dom.navLabelsBtn) {
+      dom.navLabelsBtn.classList.toggle("is-active", state.activeView === "labels");
     }
     dom.navSettingsBtn.classList.toggle("is-active", state.activeView === "settings");
 
@@ -535,6 +546,12 @@
         state.activeView === "ocr" ? "page" : "false"
       );
     }
+    if (dom.navLabelsBtn) {
+      dom.navLabelsBtn.setAttribute(
+        "aria-current",
+        state.activeView === "labels" ? "page" : "false"
+      );
+    }
     dom.navSettingsBtn.setAttribute(
       "aria-current",
       state.activeView === "settings" ? "page" : "false"
@@ -542,6 +559,12 @@
 
     if (state.activeView === "audit") {
       applyAuditFilterAndRender();
+    } else if (
+      state.activeView === "labels" &&
+      window.LabelDesigner &&
+      typeof window.LabelDesigner.onActivate === "function"
+    ) {
+      window.LabelDesigner.onActivate();
     }
   }
 
@@ -3090,6 +3113,11 @@
     if (dom.navOcrBtn) {
       dom.navOcrBtn.addEventListener("click", function () {
         setView("ocr");
+      });
+    }
+    if (dom.navLabelsBtn) {
+      dom.navLabelsBtn.addEventListener("click", function () {
+        setView("labels");
       });
     }
     dom.navSettingsBtn.addEventListener("click", function () {
