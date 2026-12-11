@@ -2659,7 +2659,7 @@
     });
 
     if (unassigned.length > 0) {
-      groups.push({ label: "No BOX", rows: unassigned });
+      groups.push({ label: "Oficina", rows: unassigned });
     }
 
     const usedNames = new Set();
