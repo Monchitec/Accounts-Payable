@@ -2026,13 +2026,6 @@
           true
         );
 
-        if (!dom.settingsDataPathInput.value.trim()) {
-          dom.settingsDataPathInput.value = dirHandle.name + "/";
-          try {
-            localStorage.setItem(SETTINGS_PATH_KEY, dom.settingsDataPathInput.value);
-          } catch (_err) {}
-        }
-
         // Check if data.js exists in the selected folder and offer to load it
         return dirHandle
           .getFileHandle("data.js")
@@ -3262,14 +3255,6 @@
     });
 
     // Settings controls
-    dom.saveDataPathBtn.addEventListener("click", function () {
-      const val = dom.settingsDataPathInput.value.trim();
-      try {
-        localStorage.setItem(SETTINGS_PATH_KEY, val);
-      } catch (_err) {}
-      showToast(val ? "Database path reference saved." : "Database path cleared.");
-    });
-
     dom.selectDataFolderBtn.addEventListener("click", selectDataFolder);
     if (dom.linkDataFileBtn) {
       dom.linkDataFileBtn.addEventListener("click", linkDataJsFile);
