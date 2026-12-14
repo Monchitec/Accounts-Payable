@@ -84,7 +84,7 @@
 .lbl-workspace,
 .lbl-print-workspace {
   display: grid;
-  grid-template-columns: 370px minmax(0, 1fr);
+  grid-template-columns: 460px minmax(0, 1fr);
   gap: 16px;
   align-items: start;
 }

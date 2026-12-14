@@ -879,6 +879,7 @@
                   <div style="display:inline-flex;align-items:center;gap:4px;">
                     <button type="button" class="lbl-mini-btn" id="lblFolderIdUpBtn" title="Move ID up" style="padding:1px 5px;font-size:10px;">▲</button>
                     <button type="button" class="lbl-mini-btn" id="lblFolderIdDownBtn" title="Move ID down" style="padding:1px 5px;font-size:10px;">▼</button>
+                    <input type="number" id="lblFolderIdYInput" class="lbl-input" title="ID vertical offset (px)" style="width:48px;padding:2px 4px;font-size:11px;text-align:center;" value="0" />
                     <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
                       <input type="checkbox" id="lblFolderShowIdCheck" checked />
                       <span>Show</span>
@@ -888,7 +889,13 @@
                 <input type="text" id="lblFolderIdInput" class="lbl-input" placeholder="e.g., EMP-001" />
               </div>
               <div class="lbl-field">
-                <label for="lblFolderBoxInput">Box Number</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderBoxInput" style="margin:0;">Box Number</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowBoxCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <input type="text" id="lblFolderBoxInput" class="lbl-input" placeholder="e.g., BOX 01" />
               </div>
               <div class="lbl-field lbl-field--full">
@@ -897,6 +904,7 @@
                   <div style="display:inline-flex;align-items:center;gap:4px;">
                     <button type="button" class="lbl-mini-btn" id="lblFolderNameUpBtn" title="Move Name up" style="padding:1px 5px;font-size:10px;">▲</button>
                     <button type="button" class="lbl-mini-btn" id="lblFolderNameDownBtn" title="Move Name down" style="padding:1px 5px;font-size:10px;">▼</button>
+                    <input type="number" id="lblFolderNameYInput" class="lbl-input" title="Name vertical offset (px)" style="width:48px;padding:2px 4px;font-size:11px;text-align:center;" value="0" />
                   </div>
                 </div>
                 <input type="text" id="lblFolderNameInput" class="lbl-input" placeholder="e.g., COLLAHUA, MARTIN" />
@@ -950,7 +958,13 @@
                 </datalist>
               </div>
               <div class="lbl-field">
-                <label for="lblFolderIconSelect">Subcategory Icon</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderIconSelect" style="margin:0;">Subcategory Icon</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowIconCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <select id="lblFolderIconSelect" class="lbl-select"></select>
               </div>
             </div>

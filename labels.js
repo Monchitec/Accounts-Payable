@@ -642,11 +642,14 @@
       "lblFolderIdInput",
       "lblFolderIdUpBtn",
       "lblFolderIdDownBtn",
+      "lblFolderIdYInput",
       "lblFolderShowIdCheck",
       "lblFolderBoxInput",
+      "lblFolderShowBoxCheck",
       "lblFolderNameInput",
       "lblFolderNameUpBtn",
       "lblFolderNameDownBtn",
+      "lblFolderNameYInput",
       "lblFolderCategoryInput",
       "lblFolderShowCategoryCheck",
       "lblFolderSubcatInput",
@@ -654,6 +657,7 @@
       "lblFolderRangeInput",
       "lblFolderShowRangeCheck",
       "lblFolderIconSelect",
+      "lblFolderShowIconCheck",
       "lblWidthInput",
       "lblHeightInput",
       "lblFontFamilySelect",
@@ -868,7 +872,7 @@
         rightChips.appendChild(rangeChip);
       }
 
-      if (d.boxNumber) {
+      if (d.showBox !== false && d.boxNumber) {
         const boxChip = document.createElement("span");
         boxChip.className = "phys-box-note";
         boxChip.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt - 1));
@@ -882,8 +886,13 @@
         rightChips.appendChild(boxChip);
       }
 
-      topRow.appendChild(rightChips);
-      inner.appendChild(topRow);
+      if (rightChips.childNodes.length > 0) {
+        topRow.appendChild(rightChips);
+      }
+      const hasTopRow = topRow.childNodes.length > 0;
+      if (hasTopRow) {
+        inner.appendChild(topRow);
+      }
 
       // 2. Main Name Row
       const nameBlock = document.createElement("div");
@@ -892,6 +901,10 @@
       nameBlock.style.textAlign = align;
       nameBlock.textContent = normalizeTextCase(d.fullName || "EMPLOYEE NAME", upper);
       applyOffset(nameBlock, "folderName");
+      if (hasTopRow && design.offsets && design.offsets.folderName && design.offsets.folderName.y < 0) {
+        const clampedX = (design.offsets.folderName.x || 0) * (usePhysicalUnits ? 1 : scale);
+        nameBlock.style.transform = `translate(${clampedX}px, 0px)`;
+      }
       if (interactive && !state.dragMode) {
         makeInlineEditable(nameBlock, (val) => {
           state.folderDesign.data.fullName = val;
@@ -908,7 +921,7 @@
         align === "center" ? "center" : align === "right" ? "flex-end" : "flex-start";
       applyOffset(metaBar, "folderMeta");
 
-      if (showIcons && d.icon && ICONS[d.icon] && ICONS[d.icon].svg) {
+      if (showIcons && d.showIcon !== false && d.icon && ICONS[d.icon] && ICONS[d.icon].svg) {
         const iconSpan = document.createElement("span");
         iconSpan.className = "phys-subcat-icon";
         iconSpan.innerHTML = ICONS[d.icon].svg;
@@ -1358,13 +1371,24 @@
       renderSubcatControls();
     } else {
       dom.lblFolderIdInput.value = d.data.recordId || "";
+      if (dom.lblFolderIdYInput) {
+        dom.lblFolderIdYInput.value = (d.offsets && d.offsets.folderTop && d.offsets.folderTop.y) || 0;
+      }
       if (dom.lblFolderShowIdCheck) {
         const showId = d.data.showRecordId !== false;
         dom.lblFolderShowIdCheck.checked = showId;
         dom.lblFolderIdInput.disabled = !showId;
       }
       dom.lblFolderBoxInput.value = d.data.boxNumber || "";
+      if (dom.lblFolderShowBoxCheck) {
+        const showBox = d.data.showBox !== false;
+        dom.lblFolderShowBoxCheck.checked = showBox;
+        dom.lblFolderBoxInput.disabled = !showBox;
+      }
       dom.lblFolderNameInput.value = d.data.fullName || "";
+      if (dom.lblFolderNameYInput) {
+        dom.lblFolderNameYInput.value = (d.offsets && d.offsets.folderName && d.offsets.folderName.y) || 0;
+      }
       dom.lblFolderCategoryInput.value = d.data.category || "EMPLOYEES";
       if (dom.lblFolderShowCategoryCheck) {
         const showCat = d.data.showCategory !== false;
@@ -1384,6 +1408,11 @@
         dom.lblFolderRangeInput.disabled = !showRange;
       }
       dom.lblFolderIconSelect.value = d.data.icon || "car";
+      if (dom.lblFolderShowIconCheck) {
+        const showIcon = d.data.showIcon !== false;
+        dom.lblFolderShowIconCheck.checked = showIcon;
+        dom.lblFolderIconSelect.disabled = !showIcon;
+      }
     }
   }
 
@@ -2694,8 +2723,13 @@
       if (!state.folderDesign.offsets[blockKey]) {
         state.folderDesign.offsets[blockKey] = { x: 0, y: 0 };
       }
-      state.folderDesign.offsets[blockKey].y =
-        (state.folderDesign.offsets[blockKey].y || 0) + deltaY;
+      const nextY = (state.folderDesign.offsets[blockKey].y || 0) + deltaY;
+      state.folderDesign.offsets[blockKey].y = nextY;
+      if (blockKey === "folderTop" && dom.lblFolderIdYInput) {
+        dom.lblFolderIdYInput.value = nextY;
+      } else if (blockKey === "folderName" && dom.lblFolderNameYInput) {
+        dom.lblFolderNameYInput.value = nextY;
+      }
       renderLivePreview();
     }
     if (dom.lblFolderIdUpBtn) {
@@ -2704,11 +2738,43 @@
     if (dom.lblFolderIdDownBtn) {
       dom.lblFolderIdDownBtn.addEventListener("click", () => nudgeFolderBlock("folderTop", 4));
     }
+    if (dom.lblFolderIdYInput) {
+      dom.lblFolderIdYInput.addEventListener("input", () => {
+        if (!state.folderDesign.offsets) state.folderDesign.offsets = {};
+        if (!state.folderDesign.offsets.folderTop) state.folderDesign.offsets.folderTop = { x: 0, y: 0 };
+        state.folderDesign.offsets.folderTop.y = parseFloat(dom.lblFolderIdYInput.value) || 0;
+        renderLivePreview();
+      });
+    }
     if (dom.lblFolderNameUpBtn) {
       dom.lblFolderNameUpBtn.addEventListener("click", () => nudgeFolderBlock("folderName", -4));
     }
     if (dom.lblFolderNameDownBtn) {
       dom.lblFolderNameDownBtn.addEventListener("click", () => nudgeFolderBlock("folderName", 4));
+    }
+    if (dom.lblFolderNameYInput) {
+      dom.lblFolderNameYInput.addEventListener("input", () => {
+        if (!state.folderDesign.offsets) state.folderDesign.offsets = {};
+        if (!state.folderDesign.offsets.folderName) state.folderDesign.offsets.folderName = { x: 0, y: 0 };
+        state.folderDesign.offsets.folderName.y = parseFloat(dom.lblFolderNameYInput.value) || 0;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderShowBoxCheck) {
+      dom.lblFolderShowBoxCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowBoxCheck.checked;
+        state.folderDesign.data.showBox = show;
+        dom.lblFolderBoxInput.disabled = !show;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderShowIconCheck) {
+      dom.lblFolderShowIconCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowIconCheck.checked;
+        state.folderDesign.data.showIcon = show;
+        dom.lblFolderIconSelect.disabled = !show;
+        renderLivePreview();
+      });
     }
     dom.lblFolderBoxInput.addEventListener("input", () => {
       state.folderDesign.data.boxNumber = dom.lblFolderBoxInput.value;
