@@ -874,7 +874,13 @@
             <!-- Manual / Active Folder Label Editor -->
             <div class="lbl-form-grid">
               <div class="lbl-field">
-                <label for="lblFolderIdInput">Employee / Record ID</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderIdInput" style="margin:0;">Employee / Record ID</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowIdCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <input type="text" id="lblFolderIdInput" class="lbl-input" placeholder="e.g., EMP-001" />
               </div>
               <div class="lbl-field">
@@ -886,7 +892,13 @@
                 <input type="text" id="lblFolderNameInput" class="lbl-input" placeholder="e.g., COLLAHUA, MARTIN" />
               </div>
               <div class="lbl-field">
-                <label for="lblFolderCategoryInput">Category</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderCategoryInput" style="margin:0;">Category</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowCategoryCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <input type="text" id="lblFolderCategoryInput" class="lbl-input" list="lblCategorySuggestions" placeholder="EMPLOYEES" />
                 <datalist id="lblCategorySuggestions">
                   <option value="EMPLOYEES"></option>

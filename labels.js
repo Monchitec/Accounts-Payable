@@ -640,9 +640,11 @@
       "lblBatchQueueBtn",
       "lblFolderRecordList",
       "lblFolderIdInput",
+      "lblFolderShowIdCheck",
       "lblFolderBoxInput",
       "lblFolderNameInput",
       "lblFolderCategoryInput",
+      "lblFolderShowCategoryCheck",
       "lblFolderSubcatInput",
       "lblFolderRangeInput",
       "lblFolderIconSelect",
@@ -827,17 +829,19 @@
       topRow.className = "phys-label-block phys-folder-top";
       applyOffset(topRow, "folderTop");
 
-      const idBadge = document.createElement("span");
-      idBadge.className = "phys-folder-id-badge";
-      idBadge.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt));
-      idBadge.textContent = normalizeTextCase(d.recordId || "EMP-001", upper);
-      if (interactive && !state.dragMode) {
-        makeInlineEditable(idBadge, (val) => {
-          state.folderDesign.data.recordId = val;
-          dom.lblFolderIdInput.value = val;
-        });
+      if (d.showRecordId !== false) {
+        const idBadge = document.createElement("span");
+        idBadge.className = "phys-folder-id-badge";
+        idBadge.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt));
+        idBadge.textContent = normalizeTextCase(d.recordId || "EMP-001", upper);
+        if (interactive && !state.dragMode) {
+          makeInlineEditable(idBadge, (val) => {
+            state.folderDesign.data.recordId = val;
+            dom.lblFolderIdInput.value = val;
+          });
+        }
+        topRow.appendChild(idBadge);
       }
-      topRow.appendChild(idBadge);
 
       const rightChips = document.createElement("div");
       rightChips.style.display = "inline-flex";
@@ -905,21 +909,25 @@
         metaBar.appendChild(iconSpan);
       }
 
-      const catSpan = document.createElement("span");
-      catSpan.textContent = normalizeTextCase(d.category || "EMPLOYEES", upper);
-      if (interactive && !state.dragMode) {
-        makeInlineEditable(catSpan, (val) => {
-          state.folderDesign.data.category = val;
-          dom.lblFolderCategoryInput.value = val;
-        });
+      if (d.showCategory !== false) {
+        const catSpan = document.createElement("span");
+        catSpan.textContent = normalizeTextCase(d.category || "EMPLOYEES", upper);
+        if (interactive && !state.dragMode) {
+          makeInlineEditable(catSpan, (val) => {
+            state.folderDesign.data.category = val;
+            dom.lblFolderCategoryInput.value = val;
+          });
+        }
+        metaBar.appendChild(catSpan);
       }
-      metaBar.appendChild(catSpan);
 
       if (d.subcategory) {
-        const sep = document.createElement("span");
-        sep.className = "phys-folder-meta-sep";
-        sep.textContent = "·";
-        metaBar.appendChild(sep);
+        if (d.showCategory !== false) {
+          const sep = document.createElement("span");
+          sep.className = "phys-folder-meta-sep";
+          sep.textContent = "·";
+          metaBar.appendChild(sep);
+        }
 
         const subSpan = document.createElement("span");
         subSpan.textContent = normalizeTextCase(d.subcategory, upper);
@@ -1342,9 +1350,19 @@
       renderSubcatControls();
     } else {
       dom.lblFolderIdInput.value = d.data.recordId || "";
+      if (dom.lblFolderShowIdCheck) {
+        const showId = d.data.showRecordId !== false;
+        dom.lblFolderShowIdCheck.checked = showId;
+        dom.lblFolderIdInput.disabled = !showId;
+      }
       dom.lblFolderBoxInput.value = d.data.boxNumber || "";
       dom.lblFolderNameInput.value = d.data.fullName || "";
       dom.lblFolderCategoryInput.value = d.data.category || "EMPLOYEES";
+      if (dom.lblFolderShowCategoryCheck) {
+        const showCat = d.data.showCategory !== false;
+        dom.lblFolderShowCategoryCheck.checked = showCat;
+        dom.lblFolderCategoryInput.disabled = !showCat;
+      }
       dom.lblFolderSubcatInput.value = d.data.subcategory || "";
       dom.lblFolderRangeInput.value = d.data.range || "";
       dom.lblFolderIconSelect.value = d.data.icon || "car";
@@ -2621,6 +2639,22 @@
       state.folderDesign.data.recordId = dom.lblFolderIdInput.value;
       renderLivePreview();
     });
+    if (dom.lblFolderShowIdCheck) {
+      dom.lblFolderShowIdCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowIdCheck.checked;
+        state.folderDesign.data.showRecordId = show;
+        dom.lblFolderIdInput.disabled = !show;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderShowCategoryCheck) {
+      dom.lblFolderShowCategoryCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowCategoryCheck.checked;
+        state.folderDesign.data.showCategory = show;
+        dom.lblFolderCategoryInput.disabled = !show;
+        renderLivePreview();
+      });
+    }
     dom.lblFolderBoxInput.addEventListener("input", () => {
       state.folderDesign.data.boxNumber = dom.lblFolderBoxInput.value;
       renderLivePreview();
