@@ -13,6 +13,7 @@
   const SETTINGS_PATH_KEY = "vendor_storage_data_path";
   const AUTO_DOWNLOAD_KEY = "vendor_storage_auto_download_datajs";
   const SIDEBAR_STORAGE_KEY = "vendor_storage_sidebar_collapsed";
+  const LAST_RECORD_DEFAULTS_KEY = "vendor_storage_last_record_defaults";
   const INVOICE_DB_NAME = "vendor_record_invoices_db";
   const INVOICE_STORE_NAME = "invoices";
   const HANDLE_STORE_NAME = "handles";
@@ -2158,9 +2159,19 @@
       }
     } else {
       dom.editorModalTitle.textContent = "Add Fiscal Record";
-      dom.fieldFiscalYear.value = "";
-      dom.fieldBox.value = "";
-      dom.fieldSubject.value = "";
+      let lastDefaults = { fiscalYear: "", box: "", subject: "" };
+      try {
+        const rawDefaults = localStorage.getItem(LAST_RECORD_DEFAULTS_KEY);
+        if (rawDefaults) {
+          const parsed = JSON.parse(rawDefaults);
+          if (parsed && typeof parsed === "object") {
+            lastDefaults = parsed;
+          }
+        }
+      } catch (_err) {}
+      dom.fieldFiscalYear.value = lastDefaults.fiscalYear || "";
+      dom.fieldBox.value = lastDefaults.box || "";
+      dom.fieldSubject.value = lastDefaults.subject || "";
       dom.fieldInvoiceId.value = "";
       dom.fieldInvoiceDate.value = "";
       dom.fieldVendorId.value = "";
@@ -2218,6 +2229,13 @@
       dom.fieldFiscalYear.focus();
       return;
     }
+
+    try {
+      localStorage.setItem(
+        LAST_RECORD_DEFAULTS_KEY,
+        JSON.stringify({ fiscalYear: fiscalYear, box: box, subject: subject })
+      );
+    } catch (_err) {}
 
     const existing =
       state.editingRecordId !== null
