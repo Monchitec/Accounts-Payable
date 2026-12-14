@@ -876,10 +876,14 @@
               <div class="lbl-field">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
                   <label for="lblFolderIdInput" style="margin:0;">Employee / Record ID</label>
-                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
-                    <input type="checkbox" id="lblFolderShowIdCheck" checked />
-                    <span>Show</span>
-                  </label>
+                  <div style="display:inline-flex;align-items:center;gap:4px;">
+                    <button type="button" class="lbl-mini-btn" id="lblFolderIdUpBtn" title="Move ID up" style="padding:1px 5px;font-size:10px;">▲</button>
+                    <button type="button" class="lbl-mini-btn" id="lblFolderIdDownBtn" title="Move ID down" style="padding:1px 5px;font-size:10px;">▼</button>
+                    <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                      <input type="checkbox" id="lblFolderShowIdCheck" checked />
+                      <span>Show</span>
+                    </label>
+                  </div>
                 </div>
                 <input type="text" id="lblFolderIdInput" class="lbl-input" placeholder="e.g., EMP-001" />
               </div>
@@ -888,7 +892,13 @@
                 <input type="text" id="lblFolderBoxInput" class="lbl-input" placeholder="e.g., BOX 01" />
               </div>
               <div class="lbl-field lbl-field--full">
-                <label for="lblFolderNameInput">Name (Last, First)</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderNameInput" style="margin:0;">Name (Last, First)</label>
+                  <div style="display:inline-flex;align-items:center;gap:4px;">
+                    <button type="button" class="lbl-mini-btn" id="lblFolderNameUpBtn" title="Move Name up" style="padding:1px 5px;font-size:10px;">▲</button>
+                    <button type="button" class="lbl-mini-btn" id="lblFolderNameDownBtn" title="Move Name down" style="padding:1px 5px;font-size:10px;">▼</button>
+                  </div>
+                </div>
                 <input type="text" id="lblFolderNameInput" class="lbl-input" placeholder="e.g., COLLAHUA, MARTIN" />
               </div>
               <div class="lbl-field">
@@ -908,7 +918,13 @@
                 </datalist>
               </div>
               <div class="lbl-field">
-                <label for="lblFolderSubcatInput">Subcategory (inside Category)</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderSubcatInput" style="margin:0;">Subcategory (inside Category)</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowSubcatCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <input type="text" id="lblFolderSubcatInput" class="lbl-input" list="lblSubcatSuggestions" placeholder="MILEAGE" />
                 <datalist id="lblSubcatSuggestions">
                   <option value="MILEAGE"></option>
@@ -917,7 +933,13 @@
                 </datalist>
               </div>
               <div class="lbl-field">
-                <label for="lblFolderRangeInput">Alphabetical Range</label>
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                  <label for="lblFolderRangeInput" style="margin:0;">Alphabetical Range</label>
+                  <label class="lbl-check" style="margin:0;font-size:11px;font-weight:500;">
+                    <input type="checkbox" id="lblFolderShowRangeCheck" checked />
+                    <span>Show</span>
+                  </label>
+                </div>
                 <input type="text" id="lblFolderRangeInput" class="lbl-input" list="lblRangeSuggestions" placeholder="A–L" />
                 <datalist id="lblRangeSuggestions">
                   <option value="A–L"></option>
@@ -937,6 +959,10 @@
             </p>
           </div>
 
+        </aside>
+
+        <!-- RIGHT COLUMN: INTERACTIVE VISUAL EDITOR STAGE -->
+        <div class="lbl-stage-col">
           <!-- 3. DIMENSIONS & STYLING CARD -->
           <div class="lbl-card">
             <div class="lbl-card-head">
@@ -1092,10 +1118,7 @@
               </div>
             </div>
           </div>
-        </aside>
 
-        <!-- RIGHT COLUMN: INTERACTIVE VISUAL EDITOR STAGE -->
-        <div class="lbl-stage-col">
           <div class="lbl-stage-toolbar">
             <div class="lbl-toolbar-group">
               <label class="lbl-toggle-pill">

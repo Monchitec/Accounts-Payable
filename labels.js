@@ -640,13 +640,19 @@
       "lblBatchQueueBtn",
       "lblFolderRecordList",
       "lblFolderIdInput",
+      "lblFolderIdUpBtn",
+      "lblFolderIdDownBtn",
       "lblFolderShowIdCheck",
       "lblFolderBoxInput",
       "lblFolderNameInput",
+      "lblFolderNameUpBtn",
+      "lblFolderNameDownBtn",
       "lblFolderCategoryInput",
       "lblFolderShowCategoryCheck",
       "lblFolderSubcatInput",
+      "lblFolderShowSubcatCheck",
       "lblFolderRangeInput",
+      "lblFolderShowRangeCheck",
       "lblFolderIconSelect",
       "lblWidthInput",
       "lblHeightInput",
@@ -848,7 +854,7 @@
       rightChips.style.gap = "4px";
       rightChips.style.alignItems = "center";
 
-      if (d.range) {
+      if (d.showRange !== false && d.range) {
         const rangeChip = document.createElement("span");
         rangeChip.className = "phys-folder-range-chip";
         rangeChip.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt));
@@ -921,7 +927,7 @@
         metaBar.appendChild(catSpan);
       }
 
-      if (d.subcategory) {
+      if (d.showSubcategory !== false && d.subcategory) {
         if (d.showCategory !== false) {
           const sep = document.createElement("span");
           sep.className = "phys-folder-meta-sep";
@@ -1366,7 +1372,17 @@
         dom.lblFolderCategoryInput.disabled = !showCat;
       }
       dom.lblFolderSubcatInput.value = d.data.subcategory || "";
+      if (dom.lblFolderShowSubcatCheck) {
+        const showSub = d.data.showSubcategory !== false;
+        dom.lblFolderShowSubcatCheck.checked = showSub;
+        dom.lblFolderSubcatInput.disabled = !showSub;
+      }
       dom.lblFolderRangeInput.value = d.data.range || "";
+      if (dom.lblFolderShowRangeCheck) {
+        const showRange = d.data.showRange !== false;
+        dom.lblFolderShowRangeCheck.checked = showRange;
+        dom.lblFolderRangeInput.disabled = !showRange;
+      }
       dom.lblFolderIconSelect.value = d.data.icon || "car";
     }
   }
@@ -2656,6 +2672,43 @@
         dom.lblFolderCategoryInput.disabled = !show;
         renderLivePreview();
       });
+    }
+    if (dom.lblFolderShowSubcatCheck) {
+      dom.lblFolderShowSubcatCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowSubcatCheck.checked;
+        state.folderDesign.data.showSubcategory = show;
+        dom.lblFolderSubcatInput.disabled = !show;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderShowRangeCheck) {
+      dom.lblFolderShowRangeCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowRangeCheck.checked;
+        state.folderDesign.data.showRange = show;
+        dom.lblFolderRangeInput.disabled = !show;
+        renderLivePreview();
+      });
+    }
+    function nudgeFolderBlock(blockKey, deltaY) {
+      if (!state.folderDesign.offsets) state.folderDesign.offsets = {};
+      if (!state.folderDesign.offsets[blockKey]) {
+        state.folderDesign.offsets[blockKey] = { x: 0, y: 0 };
+      }
+      state.folderDesign.offsets[blockKey].y =
+        (state.folderDesign.offsets[blockKey].y || 0) + deltaY;
+      renderLivePreview();
+    }
+    if (dom.lblFolderIdUpBtn) {
+      dom.lblFolderIdUpBtn.addEventListener("click", () => nudgeFolderBlock("folderTop", -4));
+    }
+    if (dom.lblFolderIdDownBtn) {
+      dom.lblFolderIdDownBtn.addEventListener("click", () => nudgeFolderBlock("folderTop", 4));
+    }
+    if (dom.lblFolderNameUpBtn) {
+      dom.lblFolderNameUpBtn.addEventListener("click", () => nudgeFolderBlock("folderName", -4));
+    }
+    if (dom.lblFolderNameDownBtn) {
+      dom.lblFolderNameDownBtn.addEventListener("click", () => nudgeFolderBlock("folderName", 4));
     }
     dom.lblFolderBoxInput.addEventListener("input", () => {
       state.folderDesign.data.boxNumber = dom.lblFolderBoxInput.value;
