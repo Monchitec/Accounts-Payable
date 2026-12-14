@@ -940,7 +940,9 @@
         metaBar.appendChild(subSpan);
       }
 
-      inner.appendChild(metaBar);
+      if (metaBar.childNodes.length > 0) {
+        inner.appendChild(metaBar);
+      }
     } else {
       // STORAGE BOX LABEL (Reference Visual Layout)
       const d = design.data;
