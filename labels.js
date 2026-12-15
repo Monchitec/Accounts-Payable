@@ -2525,6 +2525,21 @@
 
     dom.lblSaveTemplateBtn.addEventListener("click", () => {
       const current = getActiveDesign();
+      const existingIdx = state.templates.findIndex(
+        (t) => t.id === state.selectedTemplateId && !t.builtin
+      );
+      if (existingIdx !== -1) {
+        const existing = state.templates[existingIdx];
+        const updatedTpl = deepClone(current);
+        updatedTpl.id = existing.id;
+        updatedTpl.name = existing.name;
+        updatedTpl.builtin = false;
+        state.templates[existingIdx] = updatedTpl;
+        saveCustomTemplates();
+        renderTemplateSelect();
+        showToast(`Updated template "${updatedTpl.name}".`);
+        return;
+      }
       const name = window.prompt("Enter a name for this reusable template:", current.data.title || "MY CUSTOM TEMPLATE");
       if (!name || !name.trim()) return;
       const newTpl = deepClone(current);
