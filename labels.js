@@ -3118,6 +3118,41 @@
     state.initialized = true;
   }
 
+  window.LabelDesignerStorage = {
+    exportConfig: function () {
+      return {
+        customTemplates: state.templates.filter((t) => !t.builtIn),
+        customPalettes: Array.isArray(state.customPalettes) ? state.customPalettes : [],
+        activeBoxDesign: state.boxDesign || null,
+        activeFolderDesign: state.folderDesign || null
+      };
+    },
+    importConfig: function (cfg) {
+      if (!cfg || typeof cfg !== "object") return;
+      if (Array.isArray(cfg.customTemplates)) {
+        const builtIns = BUILT_IN_TEMPLATES.map((t) => deepClone(t));
+        state.templates = builtIns.concat(cfg.customTemplates);
+        saveCustomTemplates();
+      }
+      if (Array.isArray(cfg.customPalettes)) {
+        state.customPalettes = cfg.customPalettes;
+        saveCustomPalettes();
+      }
+      if (cfg.activeBoxDesign && typeof cfg.activeBoxDesign === "object") {
+        state.boxDesign = cfg.activeBoxDesign;
+      }
+      if (cfg.activeFolderDesign && typeof cfg.activeFolderDesign === "object") {
+        state.folderDesign = cfg.activeFolderDesign;
+      }
+      if (state.initialized) {
+        populateTemplatesDropdown();
+        populateColorPaletteSelect();
+        syncFormFromDesign();
+        renderLivePreview();
+      }
+    }
+  };
+
   window.LabelDesigner = {
     init: init,
     onActivate: function () {

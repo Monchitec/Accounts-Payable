@@ -935,6 +935,7 @@
   line-height: 1.15;
   letter-spacing: 0.015em;
   word-break: break-word;
+  white-space: pre-wrap;
 }
 
 .phys-folder-meta-bar {

@@ -1749,7 +1749,11 @@
     const today = new Date().toISOString().slice(0, 10);
     const vendors = serializeVendorRecords();
     const audits = serializeAuditRecords();
-    return [
+    const labelConfig =
+      window.LabelDesignerStorage && typeof window.LabelDesignerStorage.exportConfig === "function"
+        ? window.LabelDesignerStorage.exportConfig()
+        : null;
+    const lines = [
       "/**",
       " * ============================================================================",
       " * VENDOR & AUDIT DATA SOURCE (data.js)",
@@ -1763,9 +1767,14 @@
       "",
       "window.FISCAL_RECORDS = " + JSON.stringify(vendors, null, 2) + ";",
       "",
-      "window.AUDIT_RECORDS = " + JSON.stringify(audits, null, 2) + ";",
-      ""
-    ].join("\n");
+      "window.AUDIT_RECORDS = " + JSON.stringify(audits, null, 2) + ";"
+    ];
+    if (labelConfig) {
+      lines.push("");
+      lines.push("window.LABEL_DESIGNER_CONFIG = " + JSON.stringify(labelConfig, null, 2) + ";");
+    }
+    lines.push("");
+    return lines.join("\n");
   }
 
   function writeAttachmentToLinkedFolder(subfolder, file) {
@@ -2067,6 +2076,12 @@
       if (vMatch) vendors = JSON.parse(vMatch[1]);
       const aMatch = text.match(/window\.AUDIT_RECORDS\s*=\s*(\[[\s\S]*?\]);/);
       if (aMatch) audits = JSON.parse(aMatch[1]);
+      const lMatch = text.match(/window\.LABEL_DESIGNER_CONFIG\s*=\s*(\{[\s\S]*?\});/);
+      if (lMatch && window.LabelDesignerStorage && typeof window.LabelDesignerStorage.importConfig === "function") {
+        try {
+          window.LabelDesignerStorage.importConfig(JSON.parse(lMatch[1]));
+        } catch (_err) {}
+      }
     }
 
     if (!Array.isArray(vendors) && !Array.isArray(audits)) {
