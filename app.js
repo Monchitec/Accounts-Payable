@@ -2245,6 +2245,24 @@
       return;
     }
 
+    const normalizedVendorId = vendorId.toUpperCase();
+    const duplicateVendor = state.allRecords.find(
+      (r) =>
+        r._id !== state.editingRecordId &&
+        String(r.vendorId || "").trim().toUpperCase() === normalizedVendorId
+    );
+    if (duplicateVendor) {
+      dom.formErrorBanner.textContent =
+        'Duplicate Vendor ID: "' +
+        vendorId +
+        '" already exists (' +
+        (duplicateVendor.vendorName || "Existing record") +
+        ").";
+      dom.formErrorBanner.hidden = false;
+      dom.fieldVendorId.focus();
+      return;
+    }
+
     try {
       localStorage.setItem(
         LAST_RECORD_DEFAULTS_KEY,
