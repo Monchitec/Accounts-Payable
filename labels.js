@@ -658,6 +658,8 @@
       "lblFolderShowRangeCheck",
       "lblFolderIconSelect",
       "lblFolderShowIconCheck",
+      "lblFolderFiscalYearInput",
+      "lblFolderShowFiscalYearCheck",
       "lblWidthInput",
       "lblHeightInput",
       "lblFontFamilySelect",
@@ -884,6 +886,21 @@
           });
         }
         rightChips.appendChild(boxChip);
+      }
+
+      if (d.showFiscalYear !== false && d.fiscalYear) {
+        const fyChip = document.createElement("span");
+        fyChip.className = "phys-box-note";
+        fyChip.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt));
+        fyChip.style.fontWeight = "700";
+        fyChip.textContent = normalizeTextCase(d.fiscalYear, upper);
+        if (interactive && !state.dragMode) {
+          makeInlineEditable(fyChip, (val) => {
+            state.folderDesign.data.fiscalYear = val;
+            if (dom.lblFolderFiscalYearInput) dom.lblFolderFiscalYearInput.value = val;
+          });
+        }
+        rightChips.appendChild(fyChip);
       }
 
       if (rightChips.childNodes.length > 0) {
@@ -1413,6 +1430,14 @@
         dom.lblFolderShowIconCheck.checked = showIcon;
         dom.lblFolderIconSelect.disabled = !showIcon;
       }
+      if (dom.lblFolderFiscalYearInput) {
+        dom.lblFolderFiscalYearInput.value = d.data.fiscalYear || "";
+      }
+      if (dom.lblFolderShowFiscalYearCheck) {
+        const showFy = d.data.showFiscalYear !== false;
+        dom.lblFolderShowFiscalYearCheck.checked = showFy;
+        if (dom.lblFolderFiscalYearInput) dom.lblFolderFiscalYearInput.disabled = !showFy;
+      }
     }
   }
 
@@ -1594,6 +1619,9 @@
     state.folderDesign.data.recordId = record.vendorId || "";
     state.folderDesign.data.fullName = record.vendorName || "";
     state.folderDesign.data.boxNumber = record.box || "";
+    if (record.fiscalYear) {
+      state.folderDesign.data.fiscalYear = record.fiscalYear;
+    }
     state.folderDesign.data.category = category;
     state.folderDesign.data.range = suggestRangeForName(record.vendorName, subcat);
 
@@ -2055,27 +2083,39 @@
       const off1 = offsets.folderTop || { x: 0, y: 0 };
       ctx.save();
       ctx.translate(off1.x * pxScale, off1.y * pxScale);
-      const idText = normalizeTextCase(d.recordId || "EMP-001", upper);
-      ctx.font = `800 ${bodyPx}px ${FONT_STACKS.mono}`;
-      const idW = ctx.measureText(idText).width + bodyPx * 1.1;
-      drawRoundedRect(ctx, innerX, curY, idW, row1H, 4 * pxScale);
-      ctx.fillStyle = theme.badgeBg;
-      ctx.fill();
-      ctx.fillStyle = theme.badgeText;
-      ctx.textAlign = "center";
-      ctx.textBaseline = "middle";
-      ctx.fillText(idText, innerX + idW / 2, curY + row1H / 2);
+      if (d.showRecordId !== false) {
+        const idText = normalizeTextCase(d.recordId || "EMP-001", upper);
+        ctx.font = `800 ${bodyPx}px ${FONT_STACKS.mono}`;
+        const idW = ctx.measureText(idText).width + bodyPx * 1.1;
+        drawRoundedRect(ctx, innerX, curY, idW, row1H, 4 * pxScale);
+        ctx.fillStyle = theme.badgeBg;
+        ctx.fill();
+        ctx.fillStyle = theme.badgeText;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillText(idText, innerX + idW / 2, curY + row1H / 2);
+      }
 
       let rightEdge = innerX + innerW;
-      if (d.boxNumber) {
+      if (d.showFiscalYear !== false && d.fiscalYear) {
+        const fy = normalizeTextCase(d.fiscalYear, upper);
+        ctx.font = `700 ${bodyPx}px ${fontStack}`;
+        ctx.fillStyle = theme.muted;
+        ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
+        ctx.fillText(fy, rightEdge, curY + row1H / 2);
+        rightEdge -= ctx.measureText(fy).width + 8 * pxScale;
+      }
+      if (d.showBox !== false && d.boxNumber) {
         const bx = normalizeTextCase(d.boxNumber, upper);
         ctx.font = `700 ${bodyPx * 0.9}px ${fontStack}`;
         ctx.fillStyle = theme.muted;
         ctx.textAlign = "right";
+        ctx.textBaseline = "middle";
         ctx.fillText(bx, rightEdge, curY + row1H / 2);
         rightEdge -= ctx.measureText(bx).width + 8 * pxScale;
       }
-      if (d.range) {
+      if (d.showRange !== false && d.range) {
         const rg = normalizeTextCase(d.range, upper);
         ctx.font = `800 ${bodyPx}px ${fontStack}`;
         const rgW = ctx.measureText(rg).width + bodyPx * 1.0;
@@ -2530,15 +2570,20 @@
       );
       if (existingIdx !== -1) {
         const existing = state.templates[existingIdx];
-        const updatedTpl = deepClone(current);
-        updatedTpl.id = existing.id;
-        updatedTpl.name = existing.name;
-        updatedTpl.builtin = false;
-        state.templates[existingIdx] = updatedTpl;
-        saveCustomTemplates();
-        renderTemplateSelect();
-        showToast(`Updated template "${updatedTpl.name}".`);
-        return;
+        const overwrite = window.confirm(
+          `Template "${existing.name}" is currently selected.\n\nClick OK to OVERWRITE "${existing.name}".\nClick Cancel to SAVE WITH ANOTHER NAME.`
+        );
+        if (overwrite) {
+          const updatedTpl = deepClone(current);
+          updatedTpl.id = existing.id;
+          updatedTpl.name = existing.name;
+          updatedTpl.builtin = false;
+          state.templates[existingIdx] = updatedTpl;
+          saveCustomTemplates();
+          renderTemplateSelect();
+          showToast(`Updated template "${updatedTpl.name}".`);
+          return;
+        }
       }
       const name = window.prompt("Enter a name for this reusable template:", current.data.title || "MY CUSTOM TEMPLATE");
       if (!name || !name.trim()) return;
@@ -2686,6 +2731,7 @@
         clone.data.recordId = r.vendorId || `REC-${String(idx + 1).padStart(3, "0")}`;
         clone.data.fullName = r.vendorName || "";
         clone.data.boxNumber = r.box || clone.data.boxNumber || "";
+        clone.data.fiscalYear = r.fiscalYear || clone.data.fiscalYear || "";
         clone.data.category = activeCat;
         clone.data.subcategory = activeSubcat;
         clone.data.range = suggestRangeForName(r.vendorName, activeSubcat);
@@ -2788,6 +2834,20 @@
         const show = dom.lblFolderShowIconCheck.checked;
         state.folderDesign.data.showIcon = show;
         dom.lblFolderIconSelect.disabled = !show;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderFiscalYearInput) {
+      dom.lblFolderFiscalYearInput.addEventListener("input", () => {
+        state.folderDesign.data.fiscalYear = dom.lblFolderFiscalYearInput.value;
+        renderLivePreview();
+      });
+    }
+    if (dom.lblFolderShowFiscalYearCheck) {
+      dom.lblFolderShowFiscalYearCheck.addEventListener("change", () => {
+        const show = dom.lblFolderShowFiscalYearCheck.checked;
+        state.folderDesign.data.showFiscalYear = show;
+        if (dom.lblFolderFiscalYearInput) dom.lblFolderFiscalYearInput.disabled = !show;
         renderLivePreview();
       });
     }
