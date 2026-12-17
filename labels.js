@@ -888,21 +888,6 @@
         rightChips.appendChild(boxChip);
       }
 
-      if (d.showFiscalYear !== false && d.fiscalYear) {
-        const fyChip = document.createElement("span");
-        fyChip.className = "phys-box-note";
-        fyChip.style.fontSize = ptToPx(Math.max(7, design.style.bodySizePt));
-        fyChip.style.fontWeight = "700";
-        fyChip.textContent = normalizeTextCase(d.fiscalYear, upper);
-        if (interactive && !state.dragMode) {
-          makeInlineEditable(fyChip, (val) => {
-            state.folderDesign.data.fiscalYear = val;
-            if (dom.lblFolderFiscalYearInput) dom.lblFolderFiscalYearInput.value = val;
-          });
-        }
-        rightChips.appendChild(fyChip);
-      }
-
       if (rightChips.childNodes.length > 0) {
         topRow.appendChild(rightChips);
       }
@@ -911,24 +896,60 @@
         inner.appendChild(topRow);
       }
 
-      // 2. Main Name Row
+      // 2. Main Name Row (+ optional Fiscal Year pinned to right edge)
+      const hasFiscalYear = d.showFiscalYear !== false && Boolean(d.fiscalYear);
       const nameBlock = document.createElement("div");
       nameBlock.className = "phys-label-block phys-folder-name";
       nameBlock.style.fontSize = ptToPx(design.style.titleSizePt);
       nameBlock.style.textAlign = align;
       nameBlock.textContent = normalizeTextCase(d.fullName || "EMPLOYEE NAME", upper);
-      applyOffset(nameBlock, "folderName");
-      if (hasTopRow && design.offsets && design.offsets.folderName && design.offsets.folderName.y < 0) {
-        const clampedX = (design.offsets.folderName.x || 0) * (usePhysicalUnits ? 1 : scale);
-        nameBlock.style.transform = `translate(${clampedX}px, 0px)`;
-      }
       if (interactive && !state.dragMode) {
         makeInlineEditable(nameBlock, (val) => {
           state.folderDesign.data.fullName = val;
           dom.lblFolderNameInput.value = val;
         });
       }
-      inner.appendChild(nameBlock);
+
+      if (hasFiscalYear) {
+        const nameRow = document.createElement("div");
+        nameRow.className = "phys-label-block";
+        nameRow.style.display = "flex";
+        nameRow.style.alignItems = "baseline";
+        nameRow.style.justifyContent = "space-between";
+        nameRow.style.gap = "10px";
+        nameRow.style.width = "100%";
+        nameBlock.style.flex = "1";
+        nameBlock.style.minWidth = "0";
+        applyOffset(nameRow, "folderName");
+        if (hasTopRow && design.offsets && design.offsets.folderName && design.offsets.folderName.y < 0) {
+          const clampedX = (design.offsets.folderName.x || 0) * (usePhysicalUnits ? 1 : scale);
+          nameRow.style.transform = `translate(${clampedX}px, 0px)`;
+        }
+
+        const fySpan = document.createElement("span");
+        fySpan.className = "phys-folder-name";
+        fySpan.style.fontSize = ptToPx(design.style.titleSizePt);
+        fySpan.style.flexShrink = "0";
+        fySpan.style.whiteSpace = "nowrap";
+        fySpan.textContent = normalizeTextCase(d.fiscalYear, upper);
+        if (interactive && !state.dragMode) {
+          makeInlineEditable(fySpan, (val) => {
+            state.folderDesign.data.fiscalYear = val;
+            if (dom.lblFolderFiscalYearInput) dom.lblFolderFiscalYearInput.value = val;
+          });
+        }
+
+        nameRow.appendChild(nameBlock);
+        nameRow.appendChild(fySpan);
+        inner.appendChild(nameRow);
+      } else {
+        applyOffset(nameBlock, "folderName");
+        if (hasTopRow && design.offsets && design.offsets.folderName && design.offsets.folderName.y < 0) {
+          const clampedX = (design.offsets.folderName.x || 0) * (usePhysicalUnits ? 1 : scale);
+          nameBlock.style.transform = `translate(${clampedX}px, 0px)`;
+        }
+        inner.appendChild(nameBlock);
+      }
 
       // 3. Category & Subcategory Meta Bar (Training kept inside Employees)
       const metaBar = document.createElement("div");
@@ -2097,15 +2118,6 @@
       }
 
       let rightEdge = innerX + innerW;
-      if (d.showFiscalYear !== false && d.fiscalYear) {
-        const fy = normalizeTextCase(d.fiscalYear, upper);
-        ctx.font = `700 ${bodyPx}px ${fontStack}`;
-        ctx.fillStyle = theme.muted;
-        ctx.textAlign = "right";
-        ctx.textBaseline = "middle";
-        ctx.fillText(fy, rightEdge, curY + row1H / 2);
-        rightEdge -= ctx.measureText(fy).width + 8 * pxScale;
-      }
       if (d.showBox !== false && d.boxNumber) {
         const bx = normalizeTextCase(d.boxNumber, upper);
         ctx.font = `700 ${bodyPx * 0.9}px ${fontStack}`;
@@ -2132,16 +2144,23 @@
       ctx.restore();
       curY += row1H + gap;
 
-      // Row 2: Full Name
+      // Row 2: Full Name (+ optional Fiscal Year on the right)
       const off2 = offsets.folderName || { x: 0, y: 0 };
       ctx.save();
       ctx.translate(off2.x * pxScale, off2.y * pxScale);
       ctx.font = `800 ${titlePx}px ${fontStack}`;
       ctx.fillStyle = theme.title;
       ctx.textBaseline = "middle";
+      let maxNameW = innerW;
+      if (d.showFiscalYear !== false && d.fiscalYear) {
+        const fyText = normalizeTextCase(d.fiscalYear, upper);
+        ctx.textAlign = "right";
+        ctx.fillText(fyText, innerX + innerW, curY + row2H / 2);
+        maxNameW = Math.max(40 * pxScale, innerW - ctx.measureText(fyText).width - 10 * pxScale);
+      }
       ctx.textAlign = align;
-      const nameX = align === "center" ? innerX + innerW / 2 : align === "right" ? innerX + innerW : innerX;
-      ctx.fillText(normalizeTextCase(d.fullName || "EMPLOYEE NAME", upper), nameX, curY + row2H / 2, innerW);
+      const nameX = align === "center" ? innerX + maxNameW / 2 : align === "right" ? innerX + maxNameW : innerX;
+      ctx.fillText(normalizeTextCase(d.fullName || "EMPLOYEE NAME", upper), nameX, curY + row2H / 2, maxNameW);
       ctx.restore();
       curY += row2H + gap;
 
