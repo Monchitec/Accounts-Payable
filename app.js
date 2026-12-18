@@ -243,11 +243,13 @@
     navAuditBtn: document.getElementById("navAuditBtn"),
     navOcrBtn: document.getElementById("navOcrBtn"),
     navLabelsBtn: document.getElementById("navLabelsBtn"),
+    navChartAccountsBtn: document.getElementById("navChartAccountsBtn"),
     navSettingsBtn: document.getElementById("navSettingsBtn"),
     searchView: document.getElementById("searchView"),
     auditView: document.getElementById("auditView"),
     ocrView: document.getElementById("ocrView"),
     labelsView: document.getElementById("labelsView"),
+    chartAccountsView: document.getElementById("chartAccountsView"),
     settingsView: document.getElementById("settingsView"),
 
     // Search Vendor View
@@ -509,7 +511,8 @@
       viewName === "audit" ||
       viewName === "settings" ||
       viewName === "ocr" ||
-      viewName === "labels"
+      viewName === "labels" ||
+      viewName === "chartAccounts"
         ? viewName
         : "search";
 
@@ -521,6 +524,9 @@
     if (dom.labelsView) {
       dom.labelsView.hidden = state.activeView !== "labels";
     }
+    if (dom.chartAccountsView) {
+      dom.chartAccountsView.hidden = state.activeView !== "chartAccounts";
+    }
     dom.settingsView.hidden = state.activeView !== "settings";
 
     dom.navSearchBtn.classList.toggle("is-active", state.activeView === "search");
@@ -530,6 +536,9 @@
     }
     if (dom.navLabelsBtn) {
       dom.navLabelsBtn.classList.toggle("is-active", state.activeView === "labels");
+    }
+    if (dom.navChartAccountsBtn) {
+      dom.navChartAccountsBtn.classList.toggle("is-active", state.activeView === "chartAccounts");
     }
     dom.navSettingsBtn.classList.toggle("is-active", state.activeView === "settings");
 
@@ -553,6 +562,12 @@
         state.activeView === "labels" ? "page" : "false"
       );
     }
+    if (dom.navChartAccountsBtn) {
+      dom.navChartAccountsBtn.setAttribute(
+        "aria-current",
+        state.activeView === "chartAccounts" ? "page" : "false"
+      );
+    }
     dom.navSettingsBtn.setAttribute(
       "aria-current",
       state.activeView === "settings" ? "page" : "false"
@@ -566,6 +581,12 @@
       typeof window.LabelDesigner.onActivate === "function"
     ) {
       window.LabelDesigner.onActivate();
+    } else if (
+      state.activeView === "chartAccounts" &&
+      window.ChartOfAccountsModule &&
+      typeof window.ChartOfAccountsModule.onActivate === "function"
+    ) {
+      window.ChartOfAccountsModule.onActivate();
     }
   }
 
@@ -1753,11 +1774,17 @@
       window.LabelDesignerStorage && typeof window.LabelDesignerStorage.exportConfig === "function"
         ? window.LabelDesignerStorage.exportConfig()
         : null;
+    const chartAccounts =
+      window.ChartOfAccountsStorage && typeof window.ChartOfAccountsStorage.exportRecords === "function"
+        ? window.ChartOfAccountsStorage.exportRecords()
+        : Array.isArray(window.CHART_OF_ACCOUNTS)
+          ? window.CHART_OF_ACCOUNTS
+          : null;
     const lines = [
       "/**",
       " * ============================================================================",
-      " * VENDOR & AUDIT DATA SOURCE (data.js)",
-      " * Saved on " + today + " | Vendors: " + vendors.length + " | Audit: " + audits.length,
+      " * VENDOR, AUDIT & CHART OF ACCOUNTS DATA SOURCE (data.js)",
+      " * Saved on " + today + " | Vendors: " + vendors.length + " | Audit: " + audits.length + (chartAccounts ? " | Chart Accounts: " + chartAccounts.length : ""),
       " * ============================================================================",
       " */",
       "",
@@ -1772,6 +1799,10 @@
     if (labelConfig) {
       lines.push("");
       lines.push("window.LABEL_DESIGNER_CONFIG = " + JSON.stringify(labelConfig, null, 2) + ";");
+    }
+    if (Array.isArray(chartAccounts)) {
+      lines.push("");
+      lines.push("window.CHART_OF_ACCOUNTS = " + JSON.stringify(chartAccounts, null, 2) + ";");
     }
     lines.push("");
     return lines.join("\n");
@@ -2057,6 +2088,7 @@
   function importDataFromText(text, sourceLabel) {
     let vendors = null;
     let audits = null;
+    let chartAccounts = null;
 
     const trimmed = text.trim();
     if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
@@ -2069,6 +2101,8 @@
         else if (Array.isArray(parsed.FISCAL_RECORDS)) vendors = parsed.FISCAL_RECORDS;
         if (Array.isArray(parsed.auditRecords)) audits = parsed.auditRecords;
         else if (Array.isArray(parsed.AUDIT_RECORDS)) audits = parsed.AUDIT_RECORDS;
+        if (Array.isArray(parsed.chartOfAccounts)) chartAccounts = parsed.chartOfAccounts;
+        else if (Array.isArray(parsed.CHART_OF_ACCOUNTS)) chartAccounts = parsed.CHART_OF_ACCOUNTS;
       }
     } else {
       // data.js format: safely extract arrays
@@ -2082,9 +2116,15 @@
           window.LabelDesignerStorage.importConfig(JSON.parse(lMatch[1]));
         } catch (_err) {}
       }
+      const cMatch = text.match(/window\.CHART_OF_ACCOUNTS\s*=\s*(\[[\s\S]*?\]);/);
+      if (cMatch) {
+        try {
+          chartAccounts = JSON.parse(cMatch[1]);
+        } catch (_err) {}
+      }
     }
 
-    if (!Array.isArray(vendors) && !Array.isArray(audits)) {
+    if (!Array.isArray(vendors) && !Array.isArray(audits) && !Array.isArray(chartAccounts)) {
       throw new Error("Invalid data format");
     }
 
@@ -2100,6 +2140,14 @@
       state.auditRecords = normalizeAuditList(audits);
       persistAuditToStorage("");
       applyAuditFilterAndRender();
+    }
+
+    if (
+      Array.isArray(chartAccounts) &&
+      window.ChartOfAccountsStorage &&
+      typeof window.ChartOfAccountsStorage.importRecords === "function"
+    ) {
+      window.ChartOfAccountsStorage.importRecords(chartAccounts);
     }
 
     showToast("Loaded data from " + sourceLabel + ".");
@@ -3164,6 +3212,11 @@
         setView("labels");
       });
     }
+    if (dom.navChartAccountsBtn) {
+      dom.navChartAccountsBtn.addEventListener("click", function () {
+        setView("chartAccounts");
+      });
+    }
     dom.navSettingsBtn.addEventListener("click", function () {
       setView("settings");
     });
@@ -3360,11 +3413,19 @@
 
     dom.downloadBackupJsonBtn.addEventListener("click", function () {
       const today = new Date().toISOString().slice(0, 10);
+      const chartAccounts =
+        window.ChartOfAccountsStorage &&
+        typeof window.ChartOfAccountsStorage.exportRecords === "function"
+          ? window.ChartOfAccountsStorage.exportRecords()
+          : Array.isArray(window.CHART_OF_ACCOUNTS)
+            ? window.CHART_OF_ACCOUNTS
+            : [];
       const payload = JSON.stringify(
         {
           lastUpdated: today,
           records: serializeVendorRecords(),
-          auditRecords: serializeAuditRecords()
+          auditRecords: serializeAuditRecords(),
+          chartOfAccounts: chartAccounts
         },
         null,
         2
@@ -3590,6 +3651,12 @@
     applyQueryFiltersAndSort(true);
     applyAuditFilterAndRender();
   }
+
+  window.AppDataSync = {
+    sync: function (toastPrefix) {
+      syncDataJsToDisk(toastPrefix);
+    }
+  };
 
   window.VendorStorageExport = {
     formatBoxTabLabel: formatBoxTabLabel,
