@@ -271,6 +271,12 @@
                   <span class="sort-indicator" aria-hidden="true"></span>
                 </button>
               </th>
+              <th scope="col" class="col-check-number" aria-sort="none">
+                <button type="button" class="sort-btn" data-sort="checkNumber" title="Sort by Check Number">
+                  <span>Check #</span>
+                  <span class="sort-indicator" aria-hidden="true"></span>
+                </button>
+              </th>
               <th scope="col" class="col-invoice-id" aria-sort="none">
                 <button type="button" class="sort-btn" data-sort="invoiceId" title="Sort by Invoice ID">
                   <span>Invoice ID</span>
@@ -450,25 +456,25 @@
           <div class="settings-card-row">
             <div class="form-field form-field--full">
               <p class="settings-help-text" id="linkedFolderStatus">
-                No Windows folder linked yet. Click <strong>Select Data Folder</strong> to grant direct read/write access to any folder on your PC (Chrome/Edge), or use <strong>Load File</strong> / <strong>Download data.js</strong> below.
+                No database folder or file linked yet. Click <strong>Select Data Folder</strong> or <strong>Link data.js File</strong> to connect your existing <code>data.js</code> database, or use <strong>Clear Link</strong> to unlink.
               </p>
             </div>
           </div>
 
           <div class="settings-actions-row">
-            <button type="button" class="btn btn-primary" id="selectDataFolderBtn" title="Choose any folder on your PC or network drive to read and save data.js and scanned documents">
+            <button type="button" class="btn btn-primary" id="selectDataFolderBtn" title="Choose the folder containing your data.js database and scanned documents">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z" />
               </svg>
               <span>Select Data Folder</span>
             </button>
 
-            <button type="button" class="btn" id="linkDataFileBtn" title="Link data.js directly so every Add, Edit, or Delete overwrites it automatically (Chrome/Edge)">
+            <button type="button" class="btn" id="linkDataFileBtn" title="Browse and link an existing data.js database file">
               <span>Link data.js File</span>
             </button>
 
-            <button type="button" class="btn" id="saveToFolderBtn" disabled title="Write data.js directly to the linked folder or file">
-              <span>Save to Linked Folder</span>
+            <button type="button" class="btn" id="clearLinkBtn" disabled title="Remove the current database folder or file link (does not delete any files)">
+              <span>Clear Link</span>
             </button>
 
             <button type="button" class="btn" id="loadDataFileBtn" title="Load a data.js or data.json file from any folder on your computer">
@@ -1644,6 +1650,11 @@
           </div>
 
           <div class="detail-item">
+            <dt>Check #</dt>
+            <dd id="detailCheckNumber">—</dd>
+          </div>
+
+          <div class="detail-item">
             <dt>Invoice ID</dt>
             <dd id="detailInvoiceId">—</dd>
           </div>
@@ -1651,6 +1662,11 @@
           <div class="detail-item">
             <dt>Invoice Date</dt>
             <dd id="detailInvoiceDate">—</dd>
+          </div>
+
+          <div class="detail-item detail-item--full" id="detailFilePathItem" hidden>
+            <dt>Saved File Path</dt>
+            <dd><code class="detail-file-path" id="detailFilePath">—</code></dd>
           </div>
         </dl>
 
@@ -1753,25 +1769,24 @@
             </div>
 
             <div class="form-field form-field--full">
-              <label for="fieldSubject" class="form-label">Subject / Category <span class="req">*</span></label>
+              <label for="fieldSubject" class="form-label">Subject / Category <span class="req" id="fieldSubjectReq">*</span><span class="opt" id="fieldSubjectOpt" hidden>(optional for FY 26/27+)</span></label>
               <input
                 type="text"
                 id="fieldSubject"
                 class="form-input"
                 list="subjectSuggestions"
                 placeholder="e.g. Rent, Childcare, Insurance, A/P Vendors"
-                required
               />
               <datalist id="subjectSuggestions"></datalist>
             </div>
 
             <div class="form-field">
-              <label for="fieldInvoiceId" class="form-label">Invoice ID <span class="opt">(optional)</span></label>
+              <label for="fieldCheckNumber" class="form-label">Check #(s) <span class="opt">(optional, comma-separated)</span></label>
               <input
                 type="text"
-                id="fieldInvoiceId"
+                id="fieldCheckNumber"
                 class="form-input form-input--mono"
-                placeholder="e.g. INV-2025-001"
+                placeholder="e.g. 5000008003 or 5000008003, 5000008004"
               />
             </div>
 
@@ -1785,13 +1800,39 @@
             </div>
 
             <div class="form-field form-field--full">
-              <label for="fieldInvoiceFile" class="form-label">Upload Invoice <span class="opt">(PDF or Image, optional)</span></label>
+              <label for="fieldInvoiceId" class="form-label">Invoice ID(s) <span class="opt">(optional, separate multiple with commas)</span></label>
+              <input
+                type="text"
+                id="fieldInvoiceId"
+                class="form-input form-input--mono"
+                placeholder="e.g. 273874 or 273874, 273875"
+              />
+            </div>
+
+            <div class="form-field form-field--full">
+              <label for="fieldInvoiceFile" class="form-label">Upload Invoice / Check Packet <span class="opt">(PDF or Image — auto-fills from check page)</span></label>
               <input
                 type="file"
                 id="fieldInvoiceFile"
                 class="form-file-input"
                 accept="application/pdf,image/*"
               />
+              <div class="check-ocr-bar">
+                <label for="fieldCheckPages" class="check-ocr-label">Check page(s):</label>
+                <input
+                  type="text"
+                  id="fieldCheckPages"
+                  class="form-input form-input--mono check-ocr-pages-input"
+                  value="1"
+                  placeholder="1, 2 or 1-4"
+                  title="Page(s) containing check stub(s). Examples: 1, 1,2, 1-4"
+                />
+                <button type="button" class="row-action-btn" id="rescanCheckPdfBtn" disabled>
+                  Auto-fill / Re-scan
+                </button>
+              </div>
+              <div class="check-ocr-status" id="checkOcrStatus" hidden role="status"></div>
+              <div class="invoice-archive-preview" id="invoiceArchivePreview" hidden></div>
               <div class="invoice-file-status" id="invoiceFileStatus" hidden>
                 <span class="invoice-file-name" id="invoiceFileName"></span>
                 <button type="button" class="row-action-btn row-action-btn--delete" id="removeInvoiceFileBtn">Remove</button>

@@ -2866,6 +2866,441 @@
     renderSummaryKpis();
   }
 
+  // ==========================================================================
+  // Check Stub Auto-Fill Extractor (PDF Text Layer + Local Tesseract OCR)
+  // ==========================================================================
+
+  function parseCheckPageSpec(pageSpec, totalPages) {
+    const maxPage = Math.max(1, parseInt(totalPages, 10) || 1);
+    const raw = String(pageSpec || "1").trim();
+    if (!raw) return [1];
+
+    const pages = [];
+    const seen = new Set();
+    const parts = raw.split(/[,\s;]+/).filter(Boolean);
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      const rangeMatch = part.match(/^(\d+)\s*[-–]\s*(\d+)$/);
+      if (rangeMatch) {
+        let start = parseInt(rangeMatch[1], 10);
+        let end = parseInt(rangeMatch[2], 10);
+        if (start > end) {
+          const tmp = start;
+          start = end;
+          end = tmp;
+        }
+        start = Math.max(1, Math.min(maxPage, start));
+        end = Math.max(1, Math.min(maxPage, end));
+        for (let p = start; p <= end; p++) {
+          if (!seen.has(p)) {
+            seen.add(p);
+            pages.push(p);
+          }
+        }
+      } else if (/^\d+$/.test(part)) {
+        const p = Math.max(1, Math.min(maxPage, parseInt(part, 10)));
+        if (!seen.has(p)) {
+          seen.add(p);
+          pages.push(p);
+        }
+      }
+    }
+
+    return pages.length > 0 ? pages : [1];
+  }
+
+  function deriveFiscalYearFromIsoDate(isoDate) {
+    const m = String(isoDate || "").match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return "";
+    const year = parseInt(m[1], 10);
+    const month = parseInt(m[2], 10);
+    const startYear = month >= 7 ? year : year - 1;
+    const endYear = startYear + 1;
+    return (
+      "FY " +
+      String(startYear).slice(-2) +
+      "/" +
+      String(endYear).slice(-2)
+    );
+  }
+
+  function normalizeStubDateToIso(rawDateStr) {
+    const m = String(rawDateStr || "")
+      .trim()
+      .match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})$/);
+    if (!m) return "";
+    const mm = parseInt(m[1], 10);
+    const dd = parseInt(m[2], 10);
+    let yyyy = parseInt(m[3], 10);
+    if (yyyy < 100) yyyy += 2000;
+    if (mm < 1 || mm > 12 || dd < 1 || dd > 31) return "";
+    return (
+      String(yyyy).padStart(4, "0") +
+      "-" +
+      String(mm).padStart(2, "0") +
+      "-" +
+      String(dd).padStart(2, "0")
+    );
+  }
+
+  function cleanStubMoneySuffix(text) {
+    // Strip trailing currency/discount columns like "$0.00 $148.80" or "0.00 148.80"
+    let s = String(text || "").trim();
+    for (let i = 0; i < 3; i++) {
+      const next = s.replace(
+        /\s+[\(\-]?\s*\$?\s*\d{1,3}(?:,\d{3})*\.\d{2}\)?\s*$/,
+        ""
+      );
+      if (next === s) break;
+      s = next.trim();
+    }
+    return s;
+  }
+
+  function parseCheckStubLines(rawLines) {
+    const lines = (Array.isArray(rawLines) ? rawLines : [])
+      .map((l) => String(l || "").replace(/\s+/g, " ").trim())
+      .filter(Boolean);
+
+    let vendorName = "";
+    let vendorId = "";
+    let checkNumber = "";
+    let invoiceDate = "";
+    let rawDate = "";
+    const invoices = [];
+    const descriptions = [];
+
+    // Locate table header row ("Invoice ... Description ... Amount")
+    let tableHeaderIdx = -1;
+    for (let i = 0; i < lines.length; i++) {
+      const l = lines[i];
+      if (
+        /\bInvoice\b/i.test(l) &&
+        (/\bDescription\b/i.test(l) || /\bAmount\b/i.test(l) || /\bAccount\b/i.test(l))
+      ) {
+        tableHeaderIdx = i;
+        break;
+      }
+    }
+
+    const headerEnd = tableHeaderIdx !== -1 ? tableHeaderIdx : Math.min(lines.length, 10);
+
+    // 1. Parse header fields (Payee, Vendor ID, Check #, Date)
+    for (let i = 0; i < headerEnd; i++) {
+      const line = lines[i];
+
+      // Date (MM/DD/YYYY)
+      if (!invoiceDate) {
+        const dateMatch = line.match(/\b(\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4})\b/);
+        if (dateMatch) {
+          const iso = normalizeStubDateToIso(dateMatch[1]);
+          if (iso) {
+            invoiceDate = iso;
+            rawDate = dateMatch[1];
+          }
+        }
+      }
+
+      // Payee -> Vendor Name
+      const payeeMatch = line.match(/\bPayee\b[:\s]+(.+)$/i);
+      if (payeeMatch && !vendorName) {
+        let candidate = payeeMatch[1].trim();
+        // Extract trailing check number if OCR merged top-right check # onto Payee line
+        const trailChk = candidate.match(/\s+(\d{5,12})\s*$/);
+        if (trailChk && !checkNumber) {
+          checkNumber = trailChk[1];
+          candidate = candidate.slice(0, trailChk.index).trim();
+        }
+        candidate = candidate
+          .replace(/\bAccount\s*#.*$/i, "")
+          .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b.*$/, "")
+          .trim();
+        vendorName = candidate;
+      }
+
+      // Vendor ID
+      const vidMatch = line.match(/\bVendor\s*I[D0]\b[:\s]+(.+)$/i);
+      if (vidMatch && !vendorId) {
+        let candidate = vidMatch[1].trim();
+        candidate = candidate
+          .replace(/\bAccount\s*#.*$/i, "")
+          .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b.*$/, "")
+          .replace(/\s+\d{5,12}\s*$/, "")
+          .trim();
+        vendorId = candidate;
+      }
+
+      // Explicit Check # label
+      if (!checkNumber) {
+        const explicitChk = line.match(
+          /\b(?:Check|Chk|Voucher)\s*(?:#|No\.?|Num(?:ber)?)?[:\s]+([A-Z0-9\-]{4,15})\b/i
+        );
+        if (explicitChk && /\d{4,}/.test(explicitChk[1])) {
+          checkNumber = explicitChk[1];
+        }
+      }
+    }
+
+    // Fallback Check #: standalone 5-12 digit number in header lines (e.g. "5000008003" top-right)
+    if (!checkNumber) {
+      for (let i = 0; i < headerEnd; i++) {
+        const cleanedLine = lines[i]
+          .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b/g, " ")
+          .replace(/\$\s*\d[\d,]*\.\d{2}/g, " ");
+        const numMatches = cleanedLine.match(/\b(\d{5,12})\b/g);
+        if (numMatches && numMatches.length > 0) {
+          // Prefer rightmost number in header (top-right corner of check stub)
+          const picked = numMatches[numMatches.length - 1];
+          if (picked !== vendorId) {
+            checkNumber = picked;
+            break;
+          }
+        }
+      }
+    }
+
+    // 2. Parse table rows (Invoice + Description)
+    if (tableHeaderIdx !== -1) {
+      const stopPattern =
+        /^(?:Check\s*Total|Total|Net\s*Amount|Pay\s+to\s+the\s+Order|VOID\s+AFTER|Memo\b|Authorized\s+Signature|Non-Negotiable)/i;
+
+      for (let i = tableHeaderIdx + 1; i < lines.length; i++) {
+        const line = lines[i];
+        if (stopPattern.test(line)) break;
+        // Stop if a second check stub header begins on the same page
+        if (/^\s*Payee\b/i.test(line) || /^\s*Vendor\s*I[D0]\b/i.test(line)) break;
+        // Skip decorative separator lines
+        if (/^[\-_=|.\s]+$/.test(line)) continue;
+
+        // Typical row: "<InvoiceID> [AccountNumber] <Description> <Disc> <Amount>"
+        const hasMoney = /\$?\s*\d{1,3}(?:,\d{3})*\.\d{2}\)?\s*$/.test(line);
+        const tokenMatch = line.match(/^([A-Za-z0-9][A-Za-z0-9\-\/\.]{1,28})\b(.*)$/);
+        if (!tokenMatch) continue;
+
+        const invCandidate = tokenMatch[1].trim();
+        // Skip lines that start with dollar amounts or pure punctuation/words like "Subtotal"
+        if (
+          /^(?:Sub\s*total|Total|Page|Check|Date|Payee|Vendor|Invoice|Account|Description|Amount)$/i.test(
+            invCandidate
+          )
+        ) {
+          continue;
+        }
+        if (!hasMoney && !/\d/.test(invCandidate)) continue;
+
+        const remainder = cleanStubMoneySuffix(tokenMatch[2]);
+        invoices.push(invCandidate);
+        if (remainder) {
+          // If remainder starts with a standalone numeric account code followed by text, strip the pure code
+          const descCleaned = remainder
+            .replace(/^\d{3,6}(?:-\d{2,6})+\s+/, "")
+            .replace(/^\|+\s*/, "")
+            .replace(/\s*\|+$/, "")
+            .trim();
+          if (descCleaned) {
+            descriptions.push(descCleaned);
+          }
+        }
+      }
+    }
+
+    return {
+      vendorName: vendorName,
+      vendorId: vendorId,
+      checkNumber: checkNumber,
+      invoiceDate: invoiceDate,
+      rawDate: rawDate,
+      fiscalYear: deriveFiscalYearFromIsoDate(invoiceDate),
+      invoices: invoices,
+      descriptions: descriptions
+    };
+  }
+
+  function mergeCheckStubResults(pageResults) {
+    const checkSet = new Set();
+    const checkList = [];
+    const invoiceSet = new Set();
+    const invoiceList = [];
+    const descSet = new Set();
+    const descList = [];
+    const extraDateNotes = [];
+
+    let vendorId = "";
+    let vendorName = "";
+    let primaryDate = "";
+    let primaryFiscalYear = "";
+
+    for (let i = 0; i < pageResults.length; i++) {
+      const r = pageResults[i];
+      if (!r) continue;
+      if (!vendorId && r.vendorId) vendorId = r.vendorId;
+      if (!vendorName && r.vendorName) vendorName = r.vendorName;
+      if (!primaryDate && r.invoiceDate) {
+        primaryDate = r.invoiceDate;
+        primaryFiscalYear = r.fiscalYear || deriveFiscalYearFromIsoDate(r.invoiceDate);
+      } else if (primaryDate && r.invoiceDate && r.invoiceDate !== primaryDate) {
+        const label = r.checkNumber ? "CHK " + r.checkNumber : "Page " + (r.pageNumber || i + 1);
+        const note = label + " dated " + (r.rawDate || r.invoiceDate);
+        if (!extraDateNotes.includes(note)) extraDateNotes.push(note);
+      }
+
+      if (r.checkNumber) {
+        const ckKey = r.checkNumber.toUpperCase();
+        if (!checkSet.has(ckKey)) {
+          checkSet.add(ckKey);
+          checkList.push(r.checkNumber);
+        }
+      }
+
+      const invs = Array.isArray(r.invoices) ? r.invoices : [];
+      for (let j = 0; j < invs.length; j++) {
+        const invKey = invs[j].toUpperCase();
+        if (!invoiceSet.has(invKey)) {
+          invoiceSet.add(invKey);
+          invoiceList.push(invs[j]);
+        }
+      }
+
+      const descs = Array.isArray(r.descriptions) ? r.descriptions : [];
+      for (let j = 0; j < descs.length; j++) {
+        const dKey = descs[j].toLowerCase();
+        if (!descSet.has(dKey)) {
+          descSet.add(dKey);
+          descList.push(descs[j]);
+        }
+      }
+    }
+
+    let description = descList.join(" | ");
+    if (extraDateNotes.length > 0) {
+      const noteText = extraDateNotes.join("; ");
+      description = description ? description + " (" + noteText + ")" : noteText;
+    }
+
+    return {
+      vendorId: vendorId,
+      vendorName: vendorName,
+      checkNumber: checkList.join(", "),
+      checkNumbers: checkList,
+      invoiceDate: primaryDate,
+      fiscalYear: primaryFiscalYear,
+      invoiceId: invoiceList.join(", "),
+      invoices: invoiceList,
+      description: description
+    };
+  }
+
+  async function extractCheckStubFromFile(file, pageSpec, onProgress) {
+    if (!file) throw new Error("No file selected.");
+    const notify = typeof onProgress === "function" ? onProgress : function () {};
+    const fileName = file.name || "check.pdf";
+    const mime = (file.type || "").toLowerCase();
+    const isPdf = mime === "application/pdf" || fileName.toLowerCase().endsWith(".pdf");
+
+    const pageResults = [];
+    let totalPages = 1;
+    let pagesScanned = [1];
+    let usedOcr = false;
+
+    if (isPdf) {
+      const pdfjsLib = ensurePdfJsConfigured();
+      notify("Opening PDF...");
+      const arrayBuffer = await file.arrayBuffer();
+      const pdfDoc = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      totalPages = pdfDoc.numPages || 1;
+      pagesScanned = parseCheckPageSpec(pageSpec, totalPages);
+
+      for (let i = 0; i < pagesScanned.length; i++) {
+        const pageNum = pagesScanned[i];
+        notify("Reading check page " + pageNum + " of " + totalPages + "...");
+        const page = await pdfDoc.getPage(pageNum);
+
+        let lines = [];
+        try {
+          const textContent = await page.getTextContent();
+          lines = buildLinesFromPdfTextContent(textContent);
+        } catch (_err) {
+          lines = [];
+        }
+
+        const joined = lines.join(" ").trim();
+        const hasUsefulText =
+          joined.length >= 25 &&
+          (/\bPayee\b/i.test(joined) ||
+            /\bVendor\b/i.test(joined) ||
+            /\bInvoice\b/i.test(joined) ||
+            /\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/.test(joined));
+
+        if (!hasUsefulText) {
+          usedOcr = true;
+          notify("Running local OCR on page " + pageNum + "...");
+          const viewport = page.getViewport({ scale: 2.4 });
+          const canvas = document.createElement("canvas");
+          canvas.width = Math.ceil(viewport.width);
+          canvas.height = Math.ceil(viewport.height);
+          const ctx = canvas.getContext("2d");
+          ctx.fillStyle = "#ffffff";
+          ctx.fillRect(0, 0, canvas.width, canvas.height);
+          await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+
+          const processed = preprocessCanvasForOcr(canvas);
+          const worker = await getOrCreateOcrWorker(function (p) {
+            if (p && p.status) {
+              notify("OCR (page " + pageNum + "): " + p.status + "...");
+            }
+          });
+          const res = await worker.recognize(processed);
+          const rawText = (res && res.data && res.data.text) || "";
+          lines = rawText
+            .split(/\r?\n/)
+            .map((l) => l.trim())
+            .filter(Boolean);
+        }
+
+        const parsed = parseCheckStubLines(lines);
+        parsed.pageNumber = pageNum;
+        pageResults.push(parsed);
+      }
+    } else {
+      usedOcr = true;
+      notify("Running local OCR on check image...");
+      const canvas = await loadImageBlobToCanvas(file);
+      const processed = preprocessCanvasForOcr(canvas);
+      const worker = await getOrCreateOcrWorker(function (p) {
+        if (p && p.status) {
+          notify("OCR: " + p.status + "...");
+        }
+      });
+      const res = await worker.recognize(processed);
+      const rawText = (res && res.data && res.data.text) || "";
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const parsed = parseCheckStubLines(lines);
+      parsed.pageNumber = 1;
+      pageResults.push(parsed);
+    }
+
+    const merged = mergeCheckStubResults(pageResults);
+    return {
+      vendorId: merged.vendorId,
+      vendorName: merged.vendorName,
+      checkNumber: merged.checkNumber,
+      checkNumbers: merged.checkNumbers,
+      invoiceDate: merged.invoiceDate,
+      fiscalYear: merged.fiscalYear,
+      invoiceId: merged.invoiceId,
+      invoices: merged.invoices,
+      description: merged.description,
+      pagesScanned: pagesScanned,
+      totalPages: totalPages,
+      method: usedOcr ? "OCR" : "PDF Text",
+      pageResults: pageResults
+    };
+  }
+
   function init() {
     if (typeof document !== "undefined") {
       bindOcrEvents();
@@ -2879,6 +3314,10 @@
       init: init,
       opticalRecognition: opticalRecognition,
       reconcileEPNWithSessions: reconcileEPNWithSessions,
+      extractCheckStubFromFile: extractCheckStubFromFile,
+      parseCheckStubLines: parseCheckStubLines,
+      parseCheckPageSpec: parseCheckPageSpec,
+      deriveFiscalYearFromIsoDate: deriveFiscalYearFromIsoDate,
       closeDocViewer: closeDocViewer,
       runOcrAccuracyTest: runOcrAccuracyTest
     };
@@ -2896,6 +3335,11 @@
       reconcileEPNWithSessions: reconcileEPNWithSessions,
       extractEPNData: extractEPNData,
       extractSessionReportData: extractSessionReportData,
+      extractCheckStubFromFile: extractCheckStubFromFile,
+      parseCheckStubLines: parseCheckStubLines,
+      mergeCheckStubResults: mergeCheckStubResults,
+      parseCheckPageSpec: parseCheckPageSpec,
+      deriveFiscalYearFromIsoDate: deriveFiscalYearFromIsoDate,
       analyzeFinancialId: analyzeFinancialId,
       normalizeAmbiguousKey: normalizeAmbiguousKey
     };

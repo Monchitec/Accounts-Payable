@@ -94,13 +94,38 @@
       });
   }
 
-  function putStoredFile(key, file) {
+  function deleteSavedHandle(key) {
+    if (!key) return Promise.resolve();
+    return openInvoiceDb()
+      .then(function (db) {
+        return new Promise(function (resolve) {
+          if (!db.objectStoreNames.contains(HANDLE_STORE_NAME)) {
+            db.close();
+            resolve();
+            return;
+          }
+          const tx = db.transaction(HANDLE_STORE_NAME, "readwrite");
+          tx.objectStore(HANDLE_STORE_NAME).delete(key);
+          tx.oncomplete = function () {
+            db.close();
+            resolve();
+          };
+          tx.onerror = function () {
+            db.close();
+            resolve();
+          };
+        });
+      })
+      .catch(function () {});
+  }
+
+  function putStoredFile(key, file, overrideName) {
     return openInvoiceDb().then(function (db) {
       return new Promise(function (resolve, reject) {
         const tx = db.transaction(INVOICE_STORE_NAME, "readwrite");
         tx.objectStore(INVOICE_STORE_NAME).put({
           key: key,
-          name: file.name,
+          name: overrideName || file.name,
           type: file.type || "application/octet-stream",
           blob: file
         });
@@ -226,6 +251,7 @@
     activePreviewObjectUrl: null,
     linkedDirHandle: null,
     linkedFileHandle: null,
+    baseDataJsSignature: "",
     autoDownloadDataJs: false,
     lastFocusedElement: null,
     toastTimer: null
@@ -303,7 +329,7 @@
     linkedFolderStatus: document.getElementById("linkedFolderStatus"),
     selectDataFolderBtn: document.getElementById("selectDataFolderBtn"),
     linkDataFileBtn: document.getElementById("linkDataFileBtn"),
-    saveToFolderBtn: document.getElementById("saveToFolderBtn"),
+    clearLinkBtn: document.getElementById("clearLinkBtn"),
     loadDataFileBtn: document.getElementById("loadDataFileBtn"),
     loadDataFileInput: document.getElementById("loadDataFileInput"),
     downloadDataJsBtn: document.getElementById("downloadDataJsBtn"),
@@ -324,8 +350,11 @@
     detailFiscalYear: document.getElementById("detailFiscalYear"),
     detailBoxText: document.getElementById("detailBoxText"),
     detailSubject: document.getElementById("detailSubject"),
+    detailCheckNumber: document.getElementById("detailCheckNumber"),
     detailInvoiceId: document.getElementById("detailInvoiceId"),
     detailInvoiceDate: document.getElementById("detailInvoiceDate"),
+    detailFilePathItem: document.getElementById("detailFilePathItem"),
+    detailFilePath: document.getElementById("detailFilePath"),
     relatedRecordsSection: document.getElementById("relatedRecordsSection"),
     relatedRecordsTitle: document.getElementById("relatedRecordsTitle"),
     relatedRecordsList: document.getElementById("relatedRecordsList"),
@@ -340,11 +369,18 @@
     fieldFiscalYear: document.getElementById("fieldFiscalYear"),
     fieldBox: document.getElementById("fieldBox"),
     fieldSubject: document.getElementById("fieldSubject"),
+    fieldSubjectReq: document.getElementById("fieldSubjectReq"),
+    fieldSubjectOpt: document.getElementById("fieldSubjectOpt"),
+    fieldCheckNumber: document.getElementById("fieldCheckNumber"),
     fieldInvoiceId: document.getElementById("fieldInvoiceId"),
     fieldInvoiceDate: document.getElementById("fieldInvoiceDate"),
     fieldVendorId: document.getElementById("fieldVendorId"),
     fieldVendorName: document.getElementById("fieldVendorName"),
     fieldInvoiceFile: document.getElementById("fieldInvoiceFile"),
+    fieldCheckPages: document.getElementById("fieldCheckPages"),
+    rescanCheckPdfBtn: document.getElementById("rescanCheckPdfBtn"),
+    checkOcrStatus: document.getElementById("checkOcrStatus"),
+    invoiceArchivePreview: document.getElementById("invoiceArchivePreview"),
     invoiceFileStatus: document.getElementById("invoiceFileStatus"),
     invoiceFileName: document.getElementById("invoiceFileName"),
     removeInvoiceFileBtn: document.getElementById("removeInvoiceFileBtn"),
@@ -619,6 +655,7 @@
     const fiscalYear = String(fields.fiscalYear ?? "").trim();
     const box = String(fields.box ?? "").trim();
     const subject = String(fields.subject ?? "").trim();
+    const checkNumber = String(fields.checkNumber ?? "").trim();
     const invoiceId = String(fields.invoiceId ?? "").trim();
     const invoiceDate = String(fields.invoiceDate ?? "").trim();
     const vendorId = String(fields.vendorId ?? "").trim();
@@ -626,12 +663,14 @@
     const invoiceKey = String(fields.invoiceKey ?? "").trim();
     const invoiceFileName = String(fields.invoiceFileName ?? "").trim();
     const invoiceFileType = String(fields.invoiceFileType ?? "").trim();
+    const invoiceFolderPath = String(fields.invoiceFolderPath ?? "").trim();
 
     return {
       _id: id,
       fiscalYear,
       box,
       subject,
+      checkNumber,
       invoiceId,
       invoiceDate,
       vendorId,
@@ -639,7 +678,8 @@
       invoiceKey,
       invoiceFileName,
       invoiceFileType,
-      _searchText: `${fiscalYear} ${box} ${subject} ${invoiceId} ${invoiceDate} ${vendorId} ${vendorName}`.toLowerCase()
+      invoiceFolderPath,
+      _searchText: `${fiscalYear} ${box} ${subject} ${checkNumber} ${invoiceId} ${invoiceDate} ${vendorId} ${vendorName} ${invoiceFileName}`.toLowerCase()
     };
   }
 
@@ -652,7 +692,7 @@
       if (!item || typeof item !== "object") continue;
 
       const rec = makeRecordObject(item, normalized.length);
-      const dedupeKey = `${rec.fiscalYear}\u0000${rec.box}\u0000${rec.subject}\u0000${rec.invoiceId}\u0000${rec.invoiceDate}\u0000${rec.vendorId}\u0000${rec.vendorName}`;
+      const dedupeKey = `${rec.fiscalYear}\u0000${rec.box}\u0000${rec.subject}\u0000${rec.checkNumber}\u0000${rec.invoiceId}\u0000${rec.invoiceDate}\u0000${rec.vendorId}\u0000${rec.vendorName}`;
       if (seen.has(dedupeKey)) continue;
       seen.add(dedupeKey);
       normalized.push(rec);
@@ -701,13 +741,15 @@
         r.fiscalYear || "",
         r.box || "",
         r.subject || "",
+        r.checkNumber || "",
         r.invoiceId || "",
         r.invoiceDate || "",
         r.vendorId || "",
         r.vendorName || "",
         r.invoiceKey || "",
         r.invoiceFileName || "",
-        r.invoiceFileType || ""
+        r.invoiceFileType || "",
+        r.invoiceFolderPath || ""
       ].join("\u0001");
     });
     const str = JSON.stringify(canonical);
@@ -722,16 +764,20 @@
   function loadRecords() {
     const baseRaw = Array.isArray(window.FISCAL_RECORDS) ? window.FISCAL_RECORDS : [];
     const baseSig = getBaseDataSignature(baseRaw);
+    state.baseDataJsSignature = baseSig;
     let raw = baseRaw;
 
     try {
       const savedSig = localStorage.getItem(STORAGE_KEY + "_sig");
       const saved = localStorage.getItem(STORAGE_KEY);
-      if (saved && savedSig === baseSig) {
+      if (saved && (!savedSig || savedSig === baseSig)) {
         const parsed = JSON.parse(saved);
         if (Array.isArray(parsed)) raw = parsed;
       } else if (saved && savedSig !== baseSig) {
+        // data.js on disk was updated externally; adopt new data.js
         localStorage.removeItem(STORAGE_KEY);
+        localStorage.setItem(STORAGE_KEY + "_sig", baseSig);
+      } else if (!savedSig) {
         localStorage.setItem(STORAGE_KEY + "_sig", baseSig);
       }
     } catch (_err) {
@@ -769,13 +815,15 @@
       fiscalYear: r.fiscalYear,
       box: r.box,
       subject: r.subject,
+      checkNumber: r.checkNumber,
       invoiceId: r.invoiceId,
       invoiceDate: r.invoiceDate,
       vendorId: r.vendorId,
       vendorName: r.vendorName,
       invoiceKey: r.invoiceKey,
       invoiceFileName: r.invoiceFileName,
-      invoiceFileType: r.invoiceFileType
+      invoiceFileType: r.invoiceFileType,
+      invoiceFolderPath: r.invoiceFolderPath
     }));
   }
 
@@ -799,23 +847,34 @@
 
     const newSig = getBaseDataSignature(vendors);
     try {
-      localStorage.setItem(STORAGE_KEY + "_sig", newSig);
+      // Keep STORAGE_KEY + "_sig" pointing at the current on-disk data.js signature
+      // until disk write actually succeeds, so reloading never wipes unsynced records.
+      if (state.baseDataJsSignature) {
+        localStorage.setItem(STORAGE_KEY + "_sig", state.baseDataJsSignature);
+      }
       localStorage.setItem(STORAGE_KEY, JSON.stringify(vendors));
       localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(audits));
     } catch (_err) {
       showToast("Warning: Browser storage is full.");
     }
 
+    const allowPrompt = Boolean(actionToastPrefix);
     const writers = [];
     if (state.linkedFileHandle) {
-      writers.push(writeDataJsToLinkedFile(true));
-    } else if (state.linkedDirHandle) {
-      writers.push(writeDataJsToLinkedFolder(true));
+      writers.push(writeDataJsToLinkedFile(true, allowPrompt));
+    }
+    if (state.linkedDirHandle) {
+      writers.push(writeDataJsToLinkedFolder(true, allowPrompt));
     }
 
     Promise.all(writers).then(function (results) {
       const syncedToDisk = results.some(Boolean);
       if (syncedToDisk) {
+        state.baseDataJsSignature = newSig;
+        try {
+          localStorage.setItem(STORAGE_KEY + "_sig", newSig);
+        } catch (_err) {}
+
         const timeStr = new Date().toLocaleTimeString([], {
           hour: "2-digit",
           minute: "2-digit",
@@ -847,7 +906,7 @@
       } else if (actionToastPrefix) {
         showToast(
           actionToastPrefix +
-            " (saved in browser — link data.js or enable auto-download in Settings to update disk file automatically)."
+            " (saved in browser — link your data.js folder/file in Settings or use Download data.js)."
         );
       }
     });
@@ -1247,12 +1306,32 @@
 
       const tdSubject = document.createElement("td");
       tdSubject.className = "cell-subject";
-      appendHighlightedText(tdSubject, rec.subject, tokens);
+      if (rec.subject) {
+        appendHighlightedText(tdSubject, rec.subject, tokens);
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "box-none";
+        dash.textContent = "—";
+        tdSubject.appendChild(dash);
+      }
       tr.appendChild(tdSubject);
+
+      const tdCheckNum = document.createElement("td");
+      tdCheckNum.className = "cell-check-number";
+      if (rec.checkNumber) {
+        appendHighlightedText(tdCheckNum, rec.checkNumber, tokens);
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "box-none";
+        dash.textContent = "—";
+        tdCheckNum.appendChild(dash);
+      }
+      tr.appendChild(tdCheckNum);
 
       const tdInvId = document.createElement("td");
       tdInvId.className = "cell-invoice-id";
       if (rec.invoiceId) {
+        tdInvId.title = rec.invoiceId;
         appendHighlightedText(tdInvId, rec.invoiceId, tokens);
       } else {
         const dash = document.createElement("span");
@@ -1288,7 +1367,7 @@
 
       const tdInvoiceView = document.createElement("td");
       tdInvoiceView.className = "cell-invoice-view";
-      const hasInvoice = Boolean(rec.invoiceKey);
+      const hasInvoice = Boolean(rec.invoiceKey || rec.invoiceFolderPath);
       const viewInvBtn = document.createElement("button");
       viewInvBtn.type = "button";
       viewInvBtn.className = "invoice-icon-btn";
@@ -1296,7 +1375,7 @@
       viewInvBtn.dataset.recordId = String(rec._id);
       viewInvBtn.disabled = !hasInvoice;
       viewInvBtn.title = hasInvoice
-        ? "View Invoice (" + (rec.invoiceFileName || "Attachment") + ")"
+        ? "View Invoice (" + (rec.invoiceFolderPath || rec.invoiceFileName || "Attachment") + ")"
         : "No invoice uploaded (click Edit to attach PDF or image)";
       viewInvBtn.appendChild(createInvoiceIconSvg());
       tdInvoiceView.appendChild(viewInvBtn);
@@ -1818,32 +1897,309 @@
       .catch(() => {});
   }
 
+  function isCheckArchiveFiscalYear(fiscalYear) {
+    const match = String(fiscalYear || "")
+      .trim()
+      .match(/^FY\s*(\d{2})\/(\d{2})$/i);
+    if (!match) return false;
+    return parseInt(match[1], 10) >= 26;
+  }
+
+  function sanitizePathSegment(value, maxLen) {
+    let cleaned = String(value || "")
+      .replace(/[<>:"/\\|?*\x00-\x1f]/g, " ")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/[. ]+$/g, "");
+    if (maxLen && cleaned.length > maxLen) {
+      cleaned = cleaned.slice(0, maxLen).trim().replace(/[. ]+$/g, "");
+    }
+    return cleaned;
+  }
+
+  function formatFiscalYearFolderName(fiscalYear) {
+    const match = String(fiscalYear || "")
+      .trim()
+      .match(/^FY\s*(\d{2})\/(\d{2})$/i);
+    if (!match) return sanitizePathSegment(fiscalYear || "FY", 24) || "FY";
+    return "FY" + match[1] + "-" + match[2];
+  }
+
+  function formatCheckDateMmDdYyyy(dateStr) {
+    const raw = String(dateStr || "").trim();
+    const isoMatch = raw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+    if (isoMatch) {
+      return (
+        isoMatch[2].padStart(2, "0") +
+        "-" +
+        isoMatch[3].padStart(2, "0") +
+        "-" +
+        isoMatch[1]
+      );
+    }
+    const usMatch = raw.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (usMatch) {
+      return (
+        usMatch[1].padStart(2, "0") +
+        "-" +
+        usMatch[2].padStart(2, "0") +
+        "-" +
+        usMatch[3]
+      );
+    }
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, "0");
+    const dd = String(now.getDate()).padStart(2, "0");
+    const yyyy = String(now.getFullYear());
+    return mm + "-" + dd + "-" + yyyy;
+  }
+
+  function normalizeRawCheckNumber(token) {
+    return sanitizePathSegment(token, 32)
+      .replace(/^CHK[\s\-_#]*/i, "")
+      .replace(/^#+\s*/, "")
+      .replace(/\s+/g, "");
+  }
+
+  function parseCheckNumberList(checkNumber) {
+    const parts = String(checkNumber || "")
+      .split(/[,;]+/)
+      .map(normalizeRawCheckNumber)
+      .filter(Boolean);
+    const seen = new Set();
+    const unique = [];
+    for (let i = 0; i < parts.length; i++) {
+      const key = parts[i].toUpperCase();
+      if (!seen.has(key)) {
+        seen.add(key);
+        unique.push(parts[i]);
+      }
+    }
+    return unique;
+  }
+
+  function normalizeCheckCode(checkNumber) {
+    const list = parseCheckNumberList(checkNumber);
+    if (list.length === 0) return "";
+    if (list.length === 1) return "CHK" + list[0];
+    if (list.length === 2) return "CHK" + list[0] + "_" + list[1];
+    return "CHK" + list[0] + "_" + list.length + "CHK";
+  }
+
+  function extractFileExtension(fileName) {
+    const str = String(fileName || "").trim();
+    const dotIdx = str.lastIndexOf(".");
+    if (dotIdx > 0 && dotIdx < str.length - 1) {
+      const ext = str.slice(dotIdx).toLowerCase().replace(/[^.a-z0-9]/g, "");
+      if (ext.length >= 2 && ext.length <= 8) return ext;
+    }
+    return ".pdf";
+  }
+
+  function buildCheckArchiveTarget(meta, originalFileName) {
+    const fyFolder = formatFiscalYearFolderName(meta.fiscalYear);
+    const safeVendorId = sanitizePathSegment(meta.vendorId, 32) || "UNKNOWN";
+    const safeVendorName = sanitizePathSegment(meta.vendorName, 70);
+    const vendorFolder = safeVendorName
+      ? safeVendorId + " - " + safeVendorName
+      : safeVendorId;
+
+    const checkCode = normalizeCheckCode(meta.checkNumber);
+    const firstInvoice = sanitizePathSegment(
+      String(meta.invoiceId || "").split(",")[0],
+      32
+    ).replace(/\s+/g, "");
+    const primaryToken =
+      checkCode || (firstInvoice ? "INV" + firstInvoice : "DOC");
+    const dateToken = formatCheckDateMmDdYyyy(meta.invoiceDate);
+    const baseName = primaryToken + "_" + dateToken;
+    const ext = extractFileExtension(originalFileName);
+    const fileName = baseName + ext;
+
+    return {
+      fyFolder: fyFolder,
+      vendorIdPrefix: safeVendorId,
+      vendorFolder: vendorFolder,
+      baseName: baseName,
+      ext: ext,
+      fileName: fileName,
+      relativePath: "invoices/" + fyFolder + "/" + vendorFolder + "/" + fileName
+    };
+  }
+
+  async function findOrCreateVendorArchiveDir(fyDir, vendorIdPrefix, defaultFolderName) {
+    const idLower = String(vendorIdPrefix || "").toLowerCase();
+    if (idLower && typeof fyDir.entries === "function") {
+      try {
+        for await (const pair of fyDir.entries()) {
+          const entryName = pair[0];
+          const handle = pair[1];
+          if (!handle || handle.kind !== "directory") continue;
+          const lower = entryName.toLowerCase();
+          if (
+            lower === idLower ||
+            lower.startsWith(idLower + " - ") ||
+            lower.startsWith(idLower + "-")
+          ) {
+            return { dirHandle: handle, folderName: entryName };
+          }
+        }
+      } catch (_err) {
+        // Fallback to creating default folder name
+      }
+    }
+    const created = await fyDir.getDirectoryHandle(defaultFolderName, { create: true });
+    return { dirHandle: created, folderName: defaultFolderName };
+  }
+
+  async function resolveUniqueArchiveFileName(dirHandle, baseName, ext) {
+    let candidate = baseName + ext;
+    for (let attempt = 1; attempt <= 99; attempt++) {
+      if (attempt > 1) candidate = baseName + "_" + attempt + ext;
+      try {
+        await dirHandle.getFileHandle(candidate, { create: false });
+      } catch (err) {
+        if (err && (err.name === "NotFoundError" || err.name === "TypeMismatchError")) {
+          return candidate;
+        }
+        return candidate;
+      }
+    }
+    return baseName + "_" + Date.now() + ext;
+  }
+
+  async function ensureHandleWritePermission(handle, allowPrompt) {
+    if (!handle) return false;
+    try {
+      if (typeof handle.queryPermission === "function") {
+        const current = await handle.queryPermission({ mode: "readwrite" });
+        if (current === "granted") return true;
+        if (allowPrompt && typeof handle.requestPermission === "function") {
+          const requested = await handle.requestPermission({ mode: "readwrite" });
+          return requested === "granted";
+        }
+        return false;
+      }
+      return true;
+    } catch (_err) {
+      return false;
+    }
+  }
+
+  async function writeStructuredInvoiceToLinkedFolder(file, meta) {
+    const target = buildCheckArchiveTarget(meta, file ? file.name : "");
+    if (!state.linkedDirHandle || !file) {
+      return {
+        fileName: target.fileName,
+        relativePath: target.relativePath,
+        savedToDisk: false
+      };
+    }
+
+    try {
+      const granted = await ensureHandleWritePermission(state.linkedDirHandle, true);
+      if (!granted) {
+        return {
+          fileName: target.fileName,
+          relativePath: target.relativePath,
+          savedToDisk: false
+        };
+      }
+      const invoicesDir = await state.linkedDirHandle.getDirectoryHandle("invoices", {
+        create: true
+      });
+      const fyDir = await invoicesDir.getDirectoryHandle(target.fyFolder, {
+        create: true
+      });
+      const vendorResult = await findOrCreateVendorArchiveDir(
+        fyDir,
+        target.vendorIdPrefix,
+        target.vendorFolder
+      );
+      const uniqueFileName = await resolveUniqueArchiveFileName(
+        vendorResult.dirHandle,
+        target.baseName,
+        target.ext
+      );
+      const fileHandle = await vendorResult.dirHandle.getFileHandle(uniqueFileName, {
+        create: true
+      });
+      const writable = await fileHandle.createWritable();
+      await writable.write(file);
+      await writable.close();
+
+      return {
+        fileName: uniqueFileName,
+        relativePath:
+          "invoices/" +
+          target.fyFolder +
+          "/" +
+          vendorResult.folderName +
+          "/" +
+          uniqueFileName,
+        savedToDisk: true
+      };
+    } catch (_err) {
+      return {
+        fileName: target.fileName,
+        relativePath: target.relativePath,
+        savedToDisk: false
+      };
+    }
+  }
+
+  async function readFileFromLinkedFolderPath(relativePath) {
+    if (!state.linkedDirHandle || !relativePath) return null;
+    const segments = String(relativePath)
+      .split("/")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (segments.length === 0) return null;
+
+    try {
+      let currentDir = state.linkedDirHandle;
+      for (let i = 0; i < segments.length - 1; i++) {
+        currentDir = await currentDir.getDirectoryHandle(segments[i], { create: false });
+      }
+      const fileHandle = await currentDir.getFileHandle(segments[segments.length - 1], {
+        create: false
+      });
+      const file = await fileHandle.getFile();
+      return {
+        name: file.name,
+        type: file.type || "application/pdf",
+        blob: file
+      };
+    } catch (_err) {
+      return null;
+    }
+  }
+
   function updateLinkedStatusBanner(htmlMsg, isLinked) {
     if (!dom.linkedFolderStatus) return;
     dom.linkedFolderStatus.classList.toggle("is-linked", Boolean(isLinked));
     dom.linkedFolderStatus.innerHTML = htmlMsg;
   }
 
-  function writeDataJsToLinkedFolder(silent) {
+  function writeDataJsToLinkedFolder(silent, allowPrompt) {
     if (!state.linkedDirHandle) {
       if (!silent) showToast("Select a Data Folder first.");
       return Promise.resolve(false);
     }
     const content = buildDataJsContent();
-    return Promise.resolve()
-      .then(function () {
-        if (typeof state.linkedDirHandle.queryPermission === "function") {
-          return state.linkedDirHandle.queryPermission({ mode: "readwrite" });
-        }
-        return "granted";
-      })
-      .then(function (perm) {
-        if (perm !== "granted") return false;
+    return ensureHandleWritePermission(state.linkedDirHandle, Boolean(allowPrompt))
+      .then(function (granted) {
+        if (!granted) return false;
         return state.linkedDirHandle
           .getFileHandle("data.js", { create: true })
           .then((fh) => fh.createWritable())
           .then((writable) => writable.write(content).then(() => writable.close()))
           .then(function () {
+            const sig = getBaseDataSignature(serializeVendorRecords());
+            state.baseDataJsSignature = sig;
+            try {
+              localStorage.setItem(STORAGE_KEY + "_sig", sig);
+            } catch (_err) {}
             if (!silent) showToast("Saved data.js directly to linked folder.");
             return true;
           });
@@ -1856,25 +2212,24 @@
       });
   }
 
-  function writeDataJsToLinkedFile(silent) {
+  function writeDataJsToLinkedFile(silent, allowPrompt) {
     if (!state.linkedFileHandle) {
       if (!silent) showToast("Link data.js first.");
       return Promise.resolve(false);
     }
     const content = buildDataJsContent();
-    return Promise.resolve()
-      .then(function () {
-        if (typeof state.linkedFileHandle.queryPermission === "function") {
-          return state.linkedFileHandle.queryPermission({ mode: "readwrite" });
-        }
-        return "granted";
-      })
-      .then(function (perm) {
-        if (perm !== "granted") return false;
+    return ensureHandleWritePermission(state.linkedFileHandle, Boolean(allowPrompt))
+      .then(function (granted) {
+        if (!granted) return false;
         return state.linkedFileHandle
           .createWritable()
           .then((writable) => writable.write(content).then(() => writable.close()))
           .then(function () {
+            const sig = getBaseDataSignature(serializeVendorRecords());
+            state.baseDataJsSignature = sig;
+            try {
+              localStorage.setItem(STORAGE_KEY + "_sig", sig);
+            } catch (_err) {}
             if (!silent) {
               showToast("Saved data.js directly to linked file.");
             }
@@ -1892,7 +2247,7 @@
   function linkDataJsFile() {
     if (typeof window.showOpenFilePicker !== "function") {
       showToast(
-        'Direct file linking requires Chrome/Edge. Use "Download data.js" or enable auto-download below.'
+        'Direct file linking requires Chrome/Edge. Use "Load data.js / .json" or "Download data.js".'
       );
       return;
     }
@@ -1912,71 +2267,48 @@
         if (!fh) return;
         state.linkedFileHandle = fh;
         putSavedHandle("data_js_file", fh);
-        dom.saveToFolderBtn.disabled = false;
+        if (dom.clearLinkBtn) dom.clearLinkBtn.disabled = false;
 
-        updateLinkedStatusBanner(
-          "Linked file: <strong>" +
-            fh.name +
-            "</strong>. Every Add, Edit, or Delete overwrites it automatically.",
-          true
-        );
+        return ensureHandleWritePermission(fh, true).then(function (granted) {
+          updateLinkedStatusBanner(
+            "Linked file: <strong>" +
+              fh.name +
+              "</strong>. " +
+              (granted
+                ? "Auto-sync active on Add / Edit / Delete."
+                : "Read-only until write permission is granted on your next Save."),
+            granted
+          );
 
-        return fh.getFile().then(function (file) {
-          return file.text().then(function (text) {
-            const hasRecords = /window\.FISCAL_RECORDS\s*=\s*\[\s*\{/.test(text);
-            if (
-              hasRecords &&
-              window.confirm(
-                'Load existing records from "' +
-                  fh.name +
-                  '" first? Click Cancel to overwrite it with your current in-app records.'
-              )
-            ) {
-              importDataFromText(text, fh.name);
-            } else {
-              return writeDataJsToLinkedFile(false);
-            }
+          // Always read and load the existing database file; never overwrite it when linking
+          return fh.getFile().then(function (file) {
+            return file.text().then(function (text) {
+              if (/window\.(?:FISCAL_RECORDS|AUDIT_RECORDS|CHART_OF_ACCOUNTS)\s*=/.test(text)) {
+                importDataFromText(text, fh.name);
+              } else {
+                showToast("Linked file: " + fh.name);
+              }
+            });
           });
         });
       })
       .catch(function (err) {
         if (err && err.name === "AbortError") return;
-        showToast("Could not link data.js file. Use Select Data Folder or Download data.js.");
+        showToast("Could not link data.js file. Use Select Data Folder or Load data.js / .json.");
       });
   }
 
-  function saveManuallyToLinkedTarget() {
-    if (state.linkedFileHandle) {
-      const req =
-        typeof state.linkedFileHandle.requestPermission === "function"
-          ? state.linkedFileHandle.requestPermission({ mode: "readwrite" })
-          : Promise.resolve("granted");
-      req.then(function (perm) {
-        if (perm === "granted") {
-          writeDataJsToLinkedFile(false);
-        } else {
-          showToast("Write permission declined.");
-        }
-      });
-      return;
-    }
-
-    if (state.linkedDirHandle) {
-      const req =
-        typeof state.linkedDirHandle.requestPermission === "function"
-          ? state.linkedDirHandle.requestPermission({ mode: "readwrite" })
-          : Promise.resolve("granted");
-      req.then(function (perm) {
-        if (perm === "granted") {
-          writeDataJsToLinkedFolder(false);
-        } else {
-          showToast("Write permission declined.");
-        }
-      });
-      return;
-    }
-
-    showToast("Link a folder or data.js file first.");
+  function clearLinkedDatabase() {
+    state.linkedFileHandle = null;
+    state.linkedDirHandle = null;
+    deleteSavedHandle("data_js_file");
+    deleteSavedHandle("data_folder");
+    if (dom.clearLinkBtn) dom.clearLinkBtn.disabled = true;
+    updateLinkedStatusBanner(
+      "No database folder or file linked yet. Click <strong>Select Data Folder</strong> or <strong>Link data.js File</strong> to connect your existing <code>data.js</code> database, or use <strong>Clear Link</strong> to unlink.",
+      false
+    );
+    showToast("Database link cleared.");
   }
 
   function restoreDiskSyncState() {
@@ -1999,7 +2331,7 @@
       if (fh && typeof fh.queryPermission === "function") {
         state.linkedFileHandle = fh;
         fh.queryPermission({ mode: "readwrite" }).then(function (perm) {
-          dom.saveToFolderBtn.disabled = false;
+          if (dom.clearLinkBtn) dom.clearLinkBtn.disabled = false;
           if (perm === "granted") {
             updateLinkedStatusBanner(
               "Linked file: <strong>" +
@@ -2011,7 +2343,7 @@
             updateLinkedStatusBanner(
               'Previously linked file: <strong>' +
                 fh.name +
-                '</strong>. Click <strong>Save to Linked Folder</strong> or <strong>Link data.js File</strong> to re-authorize automatic writes in this session.',
+                '</strong>. Click <strong>Link data.js File</strong> to reload it, or <strong>Clear Link</strong> to unlink.',
               false
             );
           }
@@ -2021,7 +2353,7 @@
       if (dh && typeof dh.queryPermission === "function") {
         state.linkedDirHandle = dh;
         dh.queryPermission({ mode: "readwrite" }).then(function (perm) {
-          dom.saveToFolderBtn.disabled = false;
+          if (dom.clearLinkBtn) dom.clearLinkBtn.disabled = false;
           if (!state.linkedFileHandle) {
             if (perm === "granted") {
               updateLinkedStatusBanner(
@@ -2034,7 +2366,7 @@
               updateLinkedStatusBanner(
                 'Previously linked folder: <strong>' +
                   dh.name +
-                  '</strong>. Click <strong>Save to Linked Folder</strong> to re-authorize writes in this session.',
+                  '</strong>. Click <strong>Select Data Folder</strong> to reload it, or <strong>Clear Link</strong> to unlink.',
                 false
               );
             }
@@ -2055,9 +2387,12 @@
     window
       .showDirectoryPicker({ mode: "readwrite" })
       .then(function (dirHandle) {
+        // Prefer the newly selected folder so a stale linked file handle cannot shadow it
+        state.linkedFileHandle = null;
+        deleteSavedHandle("data_js_file");
         state.linkedDirHandle = dirHandle;
         putSavedHandle("data_folder", dirHandle);
-        dom.saveToFolderBtn.disabled = false;
+        if (dom.clearLinkBtn) dom.clearLinkBtn.disabled = false;
         updateLinkedStatusBanner(
           "Linked folder: <strong>" +
             dirHandle.name +
@@ -2067,7 +2402,7 @@
           true
         );
 
-        // Check if data.js exists in the selected folder and offer to load it
+        // Always load existing data.js from the selected folder without overwriting it
         return dirHandle
           .getFileHandle("data.js")
           .then((fh) => fh.getFile())
@@ -2130,7 +2465,14 @@
 
     if (Array.isArray(vendors)) {
       state.allRecords = normalizeRecordList(vendors);
-      persistRecordsToStorage("");
+      const serializedVendors = serializeVendorRecords();
+      window.FISCAL_RECORDS = serializedVendors;
+      const sig = getBaseDataSignature(serializedVendors);
+      state.baseDataJsSignature = sig;
+      try {
+        localStorage.setItem(STORAGE_KEY + "_sig", sig);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(serializedVendors));
+      } catch (_err) {}
       populateFiscalYearFilter();
       syncDependentFilters();
       applyQueryFiltersAndSort(true);
@@ -2138,7 +2480,11 @@
 
     if (Array.isArray(audits)) {
       state.auditRecords = normalizeAuditList(audits);
-      persistAuditToStorage("");
+      const serializedAudits = serializeAuditRecords();
+      window.AUDIT_RECORDS = serializedAudits;
+      try {
+        localStorage.setItem(AUDIT_STORAGE_KEY, JSON.stringify(serializedAudits));
+      } catch (_err) {}
       applyAuditFilterAndRender();
     }
 
@@ -2158,7 +2504,7 @@
   // ==========================================================================
 
   function populateEditorDatalists() {
-    const years = new Set(["FY 25/26", "FY 24/25"]);
+    const years = new Set(["FY 26/27", "FY 25/26", "FY 24/25"]);
     const boxes = new Set();
     const subjects = new Set(["Rent", "Childcare", "Insurance", "A/P Vendors"]);
 
@@ -2191,6 +2537,168 @@
     );
   }
 
+  function updateEditorArchiveUI() {
+    const rawFy = dom.fieldFiscalYear.value
+      .trim()
+      .toUpperCase()
+      .replace(/^FY\s*(\d{2}\/\d{2})$/, "FY $1");
+    const isStructuredFy = isCheckArchiveFiscalYear(rawFy);
+
+    if (dom.fieldSubjectReq) dom.fieldSubjectReq.hidden = isStructuredFy;
+    if (dom.fieldSubjectOpt) dom.fieldSubjectOpt.hidden = !isStructuredFy;
+
+    if (!dom.invoiceArchivePreview) return;
+    const selectedFile =
+      dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]
+        ? dom.fieldInvoiceFile.files[0]
+        : null;
+
+    if (isStructuredFy && (selectedFile || dom.fieldVendorId.value.trim() || dom.fieldCheckNumber.value.trim())) {
+      const preview = buildCheckArchiveTarget(
+        {
+          fiscalYear: rawFy,
+          vendorId: dom.fieldVendorId.value.trim(),
+          vendorName: dom.fieldVendorName.value.trim(),
+          checkNumber: dom.fieldCheckNumber.value.trim(),
+          invoiceId: dom.fieldInvoiceId.value.trim(),
+          invoiceDate: dom.fieldInvoiceDate.value.trim()
+        },
+        selectedFile ? selectedFile.name : "packet.pdf"
+      );
+      dom.invoiceArchivePreview.textContent =
+        "Auto-save path: " + preview.relativePath;
+      dom.invoiceArchivePreview.hidden = false;
+    } else {
+      dom.invoiceArchivePreview.hidden = true;
+      dom.invoiceArchivePreview.textContent = "";
+    }
+  }
+
+  function setCheckOcrStatus(message, tone) {
+    if (!dom.checkOcrStatus) return;
+    if (!message) {
+      dom.checkOcrStatus.hidden = true;
+      dom.checkOcrStatus.textContent = "";
+      dom.checkOcrStatus.classList.remove("is-warning", "is-error");
+      return;
+    }
+    dom.checkOcrStatus.textContent = message;
+    dom.checkOcrStatus.classList.toggle("is-warning", tone === "warning");
+    dom.checkOcrStatus.classList.toggle("is-error", tone === "error");
+    dom.checkOcrStatus.hidden = false;
+  }
+
+  async function runCheckStubAutofill(file) {
+    if (!file) return;
+    if (
+      !window.OCRModule ||
+      typeof window.OCRModule.extractCheckStubFromFile !== "function"
+    ) {
+      setCheckOcrStatus(
+        "Auto-fill OCR module is not available. Please enter fields manually.",
+        "warning"
+      );
+      return;
+    }
+
+    const pageSpec = dom.fieldCheckPages ? dom.fieldCheckPages.value.trim() || "1" : "1";
+    if (dom.rescanCheckPdfBtn) dom.rescanCheckPdfBtn.disabled = true;
+    setCheckOcrStatus("Reading check page(s) " + pageSpec + "...", "");
+
+    try {
+      const result = await window.OCRModule.extractCheckStubFromFile(
+        file,
+        pageSpec,
+        function (progressMsg) {
+          setCheckOcrStatus(progressMsg, "");
+        }
+      );
+
+      let filledCount = 0;
+      if (result.fiscalYear) {
+        dom.fieldFiscalYear.value = result.fiscalYear;
+        filledCount++;
+      }
+      if (result.vendorId) {
+        dom.fieldVendorId.value = result.vendorId;
+        filledCount++;
+      }
+      if (result.vendorName) {
+        dom.fieldVendorName.value = result.vendorName;
+        filledCount++;
+      }
+      if (result.checkNumber) {
+        dom.fieldCheckNumber.value = result.checkNumber;
+        filledCount++;
+      }
+      if (result.invoiceDate) {
+        dom.fieldInvoiceDate.value = result.invoiceDate;
+        filledCount++;
+      }
+      if (result.invoiceId) {
+        dom.fieldInvoiceId.value = result.invoiceId;
+        filledCount++;
+      }
+      if (result.description) {
+        dom.fieldSubject.value = result.description;
+        filledCount++;
+      }
+
+      updateEditorArchiveUI();
+
+      if (filledCount === 0) {
+        setCheckOcrStatus(
+          "No check stub fields detected on page(s) " +
+            result.pagesScanned.join(", ") +
+            " (of " +
+            result.totalPages +
+            "). Try changing Check page(s) and click Auto-fill / Re-scan.",
+          "warning"
+        );
+      } else {
+        const summaryParts = [];
+        if (result.checkNumbers && result.checkNumbers.length > 0) {
+          summaryParts.push(
+            result.checkNumbers.length === 1
+              ? "Check #" + result.checkNumbers[0]
+              : result.checkNumbers.length + " checks"
+          );
+        }
+        if (result.invoices && result.invoices.length > 0) {
+          summaryParts.push(
+            result.invoices.length +
+              (result.invoices.length === 1 ? " invoice" : " invoices")
+          );
+        }
+        if (result.invoiceDate) {
+          summaryParts.push(formatCheckDateMmDdYyyy(result.invoiceDate));
+        }
+        setCheckOcrStatus(
+          "Auto-filled from page(s) " +
+            result.pagesScanned.join(", ") +
+            " (" +
+            result.method +
+            ")" +
+            (summaryParts.length ? ": " + summaryParts.join(" · ") : "") +
+            ". Please verify before saving.",
+          ""
+        );
+      }
+    } catch (err) {
+      setCheckOcrStatus(
+        "Could not auto-read check page(s): " +
+          (err && err.message ? err.message : "Enter fields manually."),
+        "error"
+      );
+    } finally {
+      if (dom.rescanCheckPdfBtn) {
+        dom.rescanCheckPdfBtn.disabled = !(
+          dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]
+        );
+      }
+    }
+  }
+
   function openEditorModal(recordId) {
     state.lastFocusedElement = document.activeElement;
     state.editingRecordId = typeof recordId === "number" ? recordId : null;
@@ -2198,6 +2706,9 @@
     dom.formErrorBanner.hidden = true;
     dom.formErrorBanner.textContent = "";
     dom.fieldInvoiceFile.value = "";
+    if (dom.fieldCheckPages) dom.fieldCheckPages.value = "1";
+    if (dom.rescanCheckPdfBtn) dom.rescanCheckPdfBtn.disabled = true;
+    setCheckOcrStatus("", "");
 
     populateEditorDatalists();
 
@@ -2208,14 +2719,15 @@
       dom.fieldFiscalYear.value = rec.fiscalYear;
       dom.fieldBox.value = rec.box;
       dom.fieldSubject.value = rec.subject;
+      dom.fieldCheckNumber.value = rec.checkNumber || "";
       dom.fieldInvoiceId.value = rec.invoiceId || "";
       dom.fieldInvoiceDate.value = rec.invoiceDate || "";
       dom.fieldVendorId.value = rec.vendorId;
       dom.fieldVendorName.value = rec.vendorName;
 
-      if (rec.invoiceKey) {
+      if (rec.invoiceKey || rec.invoiceFolderPath) {
         dom.invoiceFileName.textContent =
-          "Attached: " + (rec.invoiceFileName || "Invoice file");
+          "Attached: " + (rec.invoiceFolderPath || rec.invoiceFileName || "Invoice file");
         dom.invoiceFileStatus.hidden = false;
       } else {
         dom.invoiceFileStatus.hidden = true;
@@ -2235,6 +2747,7 @@
       dom.fieldFiscalYear.value = lastDefaults.fiscalYear || "";
       dom.fieldBox.value = lastDefaults.box || "";
       dom.fieldSubject.value = lastDefaults.subject || "";
+      dom.fieldCheckNumber.value = "";
       dom.fieldInvoiceId.value = "";
       dom.fieldInvoiceDate.value = "";
       dom.fieldVendorId.value = "";
@@ -2242,6 +2755,7 @@
       dom.invoiceFileStatus.hidden = true;
     }
 
+    updateEditorArchiveUI();
     dom.editorModalBackdrop.classList.add("is-open");
     dom.editorModalBackdrop.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
@@ -2269,6 +2783,7 @@
       .replace(/^FY\s*(\d{2}\/\d{2})$/, "FY $1");
     const box = dom.fieldBox.value.trim();
     const subject = dom.fieldSubject.value.trim();
+    const checkNumber = dom.fieldCheckNumber.value.trim();
     const invoiceId = dom.fieldInvoiceId.value.trim();
     const invoiceDate = dom.fieldInvoiceDate.value.trim();
     const vendorId = dom.fieldVendorId.value.trim();
@@ -2278,37 +2793,78 @@
         ? dom.fieldInvoiceFile.files[0]
         : null;
 
-    if (!fiscalYear || !subject || !vendorId || !vendorName) {
+    if (!fiscalYear || !vendorId || !vendorName) {
       dom.formErrorBanner.textContent =
-        "Please fill in Fiscal Year, Subject, Vendor ID, and Vendor Name.";
+        "Please fill in Fiscal Year, Vendor ID, and Vendor Name.";
       dom.formErrorBanner.hidden = false;
       return;
     }
 
     if (!/^FY \d{2}\/\d{2}$/.test(fiscalYear)) {
       dom.formErrorBanner.textContent =
-        "Fiscal Year must follow the format FY AA/AA (for example: FY 24/25 or FY 25/26).";
+        "Fiscal Year must follow the format FY AA/AA (for example: FY 25/26 or FY 26/27).";
       dom.formErrorBanner.hidden = false;
       dom.fieldFiscalYear.focus();
       return;
     }
 
-    const normalizedVendorId = vendorId.toUpperCase();
-    const duplicateVendor = state.allRecords.find(
-      (r) =>
-        r._id !== state.editingRecordId &&
-        String(r.vendorId || "").trim().toUpperCase() === normalizedVendorId
-    );
-    if (duplicateVendor) {
+    const isStructuredFy = isCheckArchiveFiscalYear(fiscalYear);
+
+    if (!isStructuredFy && !subject) {
       dom.formErrorBanner.textContent =
-        'Duplicate Vendor ID: "' +
-        vendorId +
-        '" already exists (' +
-        (duplicateVendor.vendorName || "Existing record") +
-        ").";
+        "Please fill in Fiscal Year, Subject, Vendor ID, and Vendor Name.";
       dom.formErrorBanner.hidden = false;
-      dom.fieldVendorId.focus();
+      dom.fieldSubject.focus();
       return;
+    }
+
+    const normalizedVendorId = vendorId.toUpperCase();
+    if (!isStructuredFy) {
+      const duplicateVendor = state.allRecords.find(
+        (r) =>
+          r._id !== state.editingRecordId &&
+          !isCheckArchiveFiscalYear(r.fiscalYear) &&
+          String(r.vendorId || "").trim().toUpperCase() === normalizedVendorId
+      );
+      if (duplicateVendor) {
+        dom.formErrorBanner.textContent =
+          'Duplicate Vendor ID: "' +
+          vendorId +
+          '" already exists (' +
+          (duplicateVendor.vendorName || "Existing record") +
+          ").";
+        dom.formErrorBanner.hidden = false;
+        dom.fieldVendorId.focus();
+        return;
+      }
+    } else if (checkNumber) {
+      const incomingChecks = parseCheckNumberList(checkNumber).map((c) =>
+        c.toUpperCase()
+      );
+      const duplicateCheck = state.allRecords.find(function (r) {
+        if (r._id === state.editingRecordId) return false;
+        if (r.fiscalYear !== fiscalYear) return false;
+        if (String(r.vendorId || "").trim().toUpperCase() !== normalizedVendorId) {
+          return false;
+        }
+        const existingChecks = parseCheckNumberList(r.checkNumber).map((c) =>
+          c.toUpperCase()
+        );
+        return incomingChecks.some((chk) => existingChecks.includes(chk));
+      });
+      if (duplicateCheck) {
+        dom.formErrorBanner.textContent =
+          'Duplicate Check #: "' +
+          checkNumber +
+          '" overlaps an existing check for Vendor ID "' +
+          vendorId +
+          '" in ' +
+          fiscalYear +
+          ".";
+        dom.formErrorBanner.hidden = false;
+        dom.fieldCheckNumber.focus();
+        return;
+      }
     }
 
     try {
@@ -2326,6 +2882,7 @@
     let invoiceKey = existing ? existing.invoiceKey : "";
     let invoiceFileName = existing ? existing.invoiceFileName : "";
     let invoiceFileType = existing ? existing.invoiceFileType : "";
+    let invoiceFolderPath = existing ? existing.invoiceFolderPath : "";
     let oldKeyToDelete = "";
 
     Promise.resolve()
@@ -2334,18 +2891,36 @@
           if (invoiceKey) oldKeyToDelete = invoiceKey;
           invoiceKey =
             "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
-          invoiceFileName = selectedFile.name;
           invoiceFileType = selectedFile.type || "";
-          return putStoredFile(invoiceKey, selectedFile).then(function () {
+
+          if (isStructuredFy) {
+            return writeStructuredInvoiceToLinkedFolder(selectedFile, {
+              fiscalYear: fiscalYear,
+              vendorId: vendorId,
+              vendorName: vendorName,
+              checkNumber: checkNumber,
+              invoiceId: invoiceId,
+              invoiceDate: invoiceDate
+            }).then(function (archiveResult) {
+              invoiceFileName = archiveResult.fileName;
+              invoiceFolderPath = archiveResult.relativePath;
+              return putStoredFile(invoiceKey, selectedFile, invoiceFileName);
+            });
+          }
+
+          invoiceFileName = selectedFile.name;
+          invoiceFolderPath = state.linkedDirHandle ? "invoices/" + selectedFile.name : "";
+          return putStoredFile(invoiceKey, selectedFile, invoiceFileName).then(function () {
             if (state.linkedDirHandle) {
               return writeAttachmentToLinkedFolder("invoices", selectedFile);
             }
           });
-        } else if (state.pendingRemoveInvoice && invoiceKey) {
+        } else if (state.pendingRemoveInvoice && (invoiceKey || invoiceFolderPath)) {
           oldKeyToDelete = invoiceKey;
           invoiceKey = "";
           invoiceFileName = "";
           invoiceFileType = "";
+          invoiceFolderPath = "";
         }
       })
       .then(function () {
@@ -2362,13 +2937,15 @@
                 fiscalYear,
                 box,
                 subject,
+                checkNumber,
                 invoiceId,
                 invoiceDate,
                 vendorId,
                 vendorName,
                 invoiceKey,
                 invoiceFileName,
-                invoiceFileType
+                invoiceFileType,
+                invoiceFolderPath
               },
               state.editingRecordId
             );
@@ -2384,13 +2961,15 @@
                 fiscalYear,
                 box,
                 subject,
+                checkNumber,
                 invoiceId,
                 invoiceDate,
                 vendorId,
                 vendorName,
                 invoiceKey,
                 invoiceFileName,
-                invoiceFileType
+                invoiceFileType,
+                invoiceFolderPath
               },
               nextId
             )
@@ -2469,8 +3048,8 @@
   // Shared Document / Invoice Preview Modal (Image / PDF)
   // ==========================================================================
 
-  function openDocumentPreview(title, subtitle, fileKey) {
-    if (!fileKey) return;
+  function openDocumentPreview(title, subtitle, fileKey, fallbackRelativePath) {
+    if (!fileKey && !fallbackRelativePath) return;
 
     state.lastFocusedElement = document.activeElement;
     dom.invoiceModalTitle.textContent = title;
@@ -2483,14 +3062,21 @@
     document.body.style.overflow = "hidden";
     dom.invoiceCloseBtn.focus();
 
-    getStoredFile(fileKey)
+    (fileKey ? getStoredFile(fileKey) : Promise.resolve(null))
+      .then(function (entry) {
+        if (entry && entry.blob) return entry;
+        if (fallbackRelativePath) {
+          return readFileFromLinkedFolderPath(fallbackRelativePath);
+        }
+        return null;
+      })
       .then(function (entry) {
         if (!entry || !entry.blob) {
           dom.invoicePreviewStage.textContent = "";
           const msg = document.createElement("p");
           msg.className = "invoice-preview-fallback";
           msg.textContent =
-            "Document not found in this browser's local storage. Re-upload it via Edit.";
+            "Document not found in this browser's local storage. Link the Data Folder or re-upload it via Edit.";
           dom.invoicePreviewStage.appendChild(msg);
           return;
         }
@@ -2769,12 +3355,13 @@
       "Fiscal Year",
       "BOX",
       "Subject",
+      "Check #",
       "Invoice ID",
       "Date",
       "Vendor ID",
       "Vendor Name"
     ];
-    const widths = [14, 14, 22, 18, 14, 20, 42];
+    const widths = [14, 14, 22, 16, 22, 14, 20, 42];
     const parts = [
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
@@ -2823,6 +3410,7 @@
         r.fiscalYear,
         r.box,
         r.subject,
+        r.checkNumber,
         r.invoiceId,
         r.invoiceDate,
         r.vendorId,
@@ -2843,7 +3431,7 @@
     }
 
     parts.push("</sheetData>");
-    parts.push('<autoFilter ref="A1:G' + (rows.length + 1) + '"/>');
+    parts.push('<autoFilter ref="A1:H' + (rows.length + 1) + '"/>');
     parts.push("</worksheet>");
     return parts.join("");
   }
@@ -3066,11 +3654,19 @@
     dom.detailVendorId.textContent = record.vendorId;
     dom.detailFiscalYear.textContent = record.fiscalYear;
     dom.detailBoxText.textContent = hasBox ? record.box : "Not assigned";
-    dom.detailSubject.textContent = record.subject;
+    dom.detailSubject.textContent = record.subject || "—";
+    if (dom.detailCheckNumber) {
+      dom.detailCheckNumber.textContent = record.checkNumber || "—";
+    }
     dom.detailInvoiceId.textContent = record.invoiceId || "—";
     dom.detailInvoiceDate.textContent = record.invoiceDate || "—";
+    if (dom.detailFilePathItem && dom.detailFilePath) {
+      const displayPath = record.invoiceFolderPath || record.invoiceFileName || "";
+      dom.detailFilePath.textContent = displayPath || "—";
+      dom.detailFilePathItem.hidden = !displayPath;
+    }
     dom.copyVendorIdBtn.textContent = "Copy ID";
-    dom.detailViewInvoiceBtn.hidden = !record.invoiceKey;
+    dom.detailViewInvoiceBtn.hidden = !(record.invoiceKey || record.invoiceFolderPath);
 
     const related = state.allRecords.filter(
       (r) => r._id !== record._id && r.vendorId === record.vendorId
@@ -3363,9 +3959,11 @@
     if (dom.linkDataFileBtn) {
       dom.linkDataFileBtn.addEventListener("click", linkDataJsFile);
     }
-    dom.saveToFolderBtn.addEventListener("click", function () {
-      saveManuallyToLinkedTarget();
-    });
+    if (dom.clearLinkBtn) {
+      dom.clearLinkBtn.addEventListener("click", function () {
+        clearLinkedDatabase();
+      });
+    }
     if (dom.autoDownloadDataJsCheckbox) {
       dom.autoDownloadDataJsCheckbox.addEventListener("change", function (e) {
         state.autoDownloadDataJs = Boolean(e.target.checked);
@@ -3450,14 +4048,74 @@
       state.pendingRemoveInvoice = true;
       dom.fieldInvoiceFile.value = "";
       dom.invoiceFileStatus.hidden = true;
+      if (dom.rescanCheckPdfBtn) dom.rescanCheckPdfBtn.disabled = true;
+      setCheckOcrStatus("", "");
+      updateEditorArchiveUI();
     });
 
     dom.fieldInvoiceFile.addEventListener("change", function () {
-      if (dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]) {
+      const file =
+        dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]
+          ? dom.fieldInvoiceFile.files[0]
+          : null;
+      if (file) {
         state.pendingRemoveInvoice = false;
-        dom.invoiceFileName.textContent =
-          "Selected: " + dom.fieldInvoiceFile.files[0].name;
+        dom.invoiceFileName.textContent = "Selected: " + file.name;
         dom.invoiceFileStatus.hidden = false;
+        if (dom.rescanCheckPdfBtn) dom.rescanCheckPdfBtn.disabled = false;
+        runCheckStubAutofill(file);
+      } else {
+        if (dom.rescanCheckPdfBtn) dom.rescanCheckPdfBtn.disabled = true;
+        setCheckOcrStatus("", "");
+      }
+      updateEditorArchiveUI();
+    });
+
+    if (dom.rescanCheckPdfBtn) {
+      dom.rescanCheckPdfBtn.addEventListener("click", function () {
+        const file =
+          dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]
+            ? dom.fieldInvoiceFile.files[0]
+            : null;
+        if (file) runCheckStubAutofill(file);
+      });
+    }
+
+    if (dom.fieldCheckPages) {
+      dom.fieldCheckPages.addEventListener("keydown", function (e) {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          const file =
+            dom.fieldInvoiceFile.files && dom.fieldInvoiceFile.files[0]
+              ? dom.fieldInvoiceFile.files[0]
+              : null;
+          if (file) runCheckStubAutofill(file);
+        }
+      });
+    }
+
+    [
+      dom.fieldFiscalYear,
+      dom.fieldVendorId,
+      dom.fieldVendorName,
+      dom.fieldCheckNumber,
+      dom.fieldInvoiceId,
+      dom.fieldInvoiceDate
+    ].forEach(function (el) {
+      if (!el) return;
+      el.addEventListener("input", updateEditorArchiveUI);
+      el.addEventListener("change", updateEditorArchiveUI);
+    });
+
+    dom.fieldVendorId.addEventListener("blur", function () {
+      const idNorm = dom.fieldVendorId.value.trim().toUpperCase();
+      if (!idNorm || dom.fieldVendorName.value.trim()) return;
+      const match = state.allRecords.find(
+        (r) => String(r.vendorId || "").trim().toUpperCase() === idNorm && r.vendorName
+      );
+      if (match) {
+        dom.fieldVendorName.value = match.vendorName;
+        updateEditorArchiveUI();
       }
     });
 
@@ -3512,11 +4170,16 @@
 
         if (actionBtn.dataset.action === "view-invoice") {
           openDocumentPreview(
-            "Invoice — " + (rec.invoiceId || rec.vendorName),
+            "Invoice — " + (rec.checkNumber || rec.invoiceId || rec.vendorName),
             rec.vendorName +
               (rec.invoiceDate ? " · " + rec.invoiceDate : "") +
-              (rec.invoiceFileName ? " · " + rec.invoiceFileName : ""),
-            rec.invoiceKey
+              (rec.invoiceFolderPath
+                ? " · " + rec.invoiceFolderPath
+                : rec.invoiceFileName
+                  ? " · " + rec.invoiceFileName
+                  : ""),
+            rec.invoiceKey,
+            rec.invoiceFolderPath
           );
         } else if (actionBtn.dataset.action === "edit") {
           openEditorModal(id);
@@ -3551,13 +4214,18 @@
     dom.detailViewInvoiceBtn.addEventListener("click", function () {
       const rec = state.activeRecord;
       closeRecordDetails();
-      if (rec && rec.invoiceKey) {
+      if (rec && (rec.invoiceKey || rec.invoiceFolderPath)) {
         openDocumentPreview(
-          "Invoice — " + (rec.invoiceId || rec.vendorName),
+          "Invoice — " + (rec.checkNumber || rec.invoiceId || rec.vendorName),
           rec.vendorName +
             (rec.invoiceDate ? " · " + rec.invoiceDate : "") +
-            (rec.invoiceFileName ? " · " + rec.invoiceFileName : ""),
-          rec.invoiceKey
+            (rec.invoiceFolderPath
+              ? " · " + rec.invoiceFolderPath
+              : rec.invoiceFileName
+                ? " · " + rec.invoiceFileName
+                : ""),
+          rec.invoiceKey,
+          rec.invoiceFolderPath
         );
       }
     });
