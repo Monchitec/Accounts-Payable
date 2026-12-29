@@ -211,18 +211,32 @@
       contentLeft += iconSize + 0.07;
     }
 
-    // 5. Optional Left Badge (e.g. Vendor ID, BOX 01, or FY 24/25)
+    // 5. Left Column: Top-aligned Badge + Line 2 directly underneath
+    const rawLine1 = sanitizePdfText(slot.line1 || "").trim();
+    const rawLine2 = sanitizePdfText(slot.line2 || "").trim();
     const badgeTextRaw = sanitizePdfText(slot.badge || "").trim();
+    const line1 = uppercase ? rawLine1.toUpperCase() : rawLine1;
+    const line2 = uppercase ? rawLine2.toUpperCase() : rawLine2;
     const badgeText = uppercase ? badgeTextRaw.toUpperCase() : badgeTextRaw;
+
+    const titleRgb = hexToRgb(textColor, [15, 23, 42]);
+    const subRgb = hexToRgb(subColor, [71, 85, 105]);
+    const availH = Math.max(0.18, contentBottom - contentTop);
+    const reqSubPt = Math.min(9.5, Math.max(6, Number(style.subSizePt) || 7.5));
+
+    const leftColX = contentLeft;
+    let leftColW = 0;
+    let leftNextY = contentTop;
+
     if (badgeText) {
       doc.setFont(fontName, "bold");
-      const badgePt = Math.min(7.5, Math.max(6, (Number(style.subSizePt) || 7.5)));
+      const badgePt = Math.min(7.5, Math.max(6, reqSubPt));
       doc.setFontSize(badgePt);
       const badgePadX = 0.06;
-      const badgeW = Math.min(0.88, doc.getTextWidth(badgeText) + badgePadX * 2);
-      const badgeH = 0.165;
-      const badgeX = contentLeft;
-      const badgeY = contentTop + (contentBottom - contentTop - badgeH) / 2;
+      const badgeW = Math.min(0.96, doc.getTextWidth(badgeText) + badgePadX * 2);
+      const badgeH = 0.16;
+      const badgeX = leftColX;
+      const badgeY = contentTop;
 
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
       doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 0.03, 0.03, "F");
@@ -234,34 +248,37 @@
         badgeY + badgeH / 2 + (badgePt / 72) * 0.34,
         { align: "center" }
       );
-      contentLeft = badgeX + badgeW + 0.07;
+      leftColW = Math.max(leftColW, badgeW);
+      leftNextY = badgeY + badgeH + 0.035;
     }
 
-    // 6. Text Lines (Primary + Optional Subtitle)
-    const maxTextW = Math.max(0.4, contentRight - contentLeft);
-    const rawLine1 = sanitizePdfText(slot.line1 || "").trim();
-    const rawLine2 = sanitizePdfText(slot.line2 || "").trim();
-    const line1 = uppercase ? rawLine1.toUpperCase() : rawLine1;
-    const line2 = uppercase ? rawLine2.toUpperCase() : rawLine2;
+    if (line2) {
+      const maxSubW = Math.min(1.15, (contentRight - leftColX) * 0.42);
+      doc.setFont(fontName, "normal");
+      const subPt = fitFontSizePt(doc, line2, maxSubW, reqSubPt, 5.5);
+      const fittedLine2 = truncateToWidth(doc, line2, maxSubW);
+      const line2W = doc.getTextWidth(fittedLine2);
+      doc.setFontSize(subPt);
+      doc.setTextColor(subRgb[0], subRgb[1], subRgb[2]);
+      doc.text(fittedLine2, leftColX, leftNextY + (subPt / 72) * 0.82, { align: "left" });
+      leftColW = Math.max(leftColW, line2W);
+    }
 
-    const titleRgb = hexToRgb(textColor, [15, 23, 42]);
-    const subRgb = hexToRgb(subColor, [71, 85, 105]);
-    const availH = Math.max(0.18, contentBottom - contentTop);
+    // 6. Right Column: Line 1 aligned to the right edge with a clear gap from Left Column
+    if (line1) {
+      const rightStartX = leftColW > 0 ? leftColX + leftColW + 0.12 : contentLeft;
+      const maxTextW = Math.max(0.6, contentRight - rightStartX);
+      const l1Align = leftColW > 0 ? "right" : align;
+      let anchorX = contentRight;
+      if (l1Align === "left") anchorX = rightStartX;
+      else if (l1Align === "center") anchorX = rightStartX + maxTextW / 2;
 
-    let anchorX = contentLeft;
-    if (align === "center") anchorX = contentLeft + maxTextW / 2;
-    else if (align === "right") anchorX = contentRight;
-
-    if (line1 && line2) {
       const reqTitlePt = Math.min(13, Math.max(7, Number(style.titleSizePt) || 10.5));
-      const reqSubPt = Math.min(9.5, Math.max(6, Number(style.subSizePt) || 7.5));
-
       doc.setFont(fontName, boldTitle ? "bold" : "normal");
       let titlePt = reqTitlePt;
       doc.setFontSize(titlePt);
       let titleLines = doc.splitTextToSize(line1, maxTextW);
 
-      // Keep requested font size when wrapping fits in <= 2 lines; only gently shrink if > 2 lines
       const minWrapPt = Math.max(8, reqTitlePt - 2);
       while (titleLines.length > 2 && titlePt > minWrapPt) {
         titlePt = Math.max(minWrapPt, Number((titlePt - 0.5).toFixed(1)));
@@ -272,50 +289,15 @@
         titleLines = [titleLines[0], truncateToWidth(doc, titleLines.slice(1).join(" "), maxTextW)];
       }
 
-      doc.setFont(fontName, "normal");
-      const subPt = fitFontSizePt(doc, line2, maxTextW, reqSubPt, 5.5);
-      const fittedLine2 = truncateToWidth(doc, line2, maxTextW);
-
       const line1Step = (titlePt / 72) * 1.12;
-      const line1BlockH = titleLines.length * line1Step;
-      const line2H = subPt / 72;
-      const gapIn = titleLines.length > 1 ? 0.02 : 0.035;
-      const totalH = line1BlockH + gapIn + line2H;
-      const startY = contentTop + Math.max(0, (availH - totalH) / 2);
+      const blockH = titleLines.length * line1Step;
+      const startY = contentTop + Math.max(0, (availH - blockH) / 2);
 
       doc.setFont(fontName, boldTitle ? "bold" : "normal");
       doc.setFontSize(titlePt);
       doc.setTextColor(titleRgb[0], titleRgb[1], titleRgb[2]);
       titleLines.forEach(function (tLine, idx) {
-        doc.text(tLine, anchorX, startY + idx * line1Step + (titlePt / 72) * 0.82, { align: align });
-      });
-
-      doc.setFont(fontName, "normal");
-      doc.setFontSize(subPt);
-      doc.setTextColor(subRgb[0], subRgb[1], subRgb[2]);
-      doc.text(fittedLine2, anchorX, startY + line1BlockH + gapIn + line2H * 0.82, { align: align });
-    } else if (line1 || line2) {
-      const singleText = line1 || line2;
-      const reqPt = Math.min(14, Math.max(7.5, Number(style.titleSizePt) || 11));
-      doc.setFont(fontName, boldTitle ? "bold" : "normal");
-      let finalPt = reqPt;
-      doc.setFontSize(finalPt);
-      let lines = doc.splitTextToSize(singleText, maxTextW);
-      const minWrapPt = Math.max(8, reqPt - 2);
-      while (lines.length > 2 && finalPt > minWrapPt) {
-        finalPt = Math.max(minWrapPt, Number((finalPt - 0.5).toFixed(1)));
-        doc.setFontSize(finalPt);
-        lines = doc.splitTextToSize(singleText, maxTextW);
-      }
-      if (lines.length > 2) {
-        lines = [lines[0], truncateToWidth(doc, lines.slice(1).join(" "), maxTextW)];
-      }
-      const step = (finalPt / 72) * 1.15;
-      const blockH = lines.length * step;
-      const startY = contentTop + Math.max(0, (availH - blockH) / 2);
-      doc.setTextColor(titleRgb[0], titleRgb[1], titleRgb[2]);
-      lines.forEach(function (tLine, idx) {
-        doc.text(tLine, anchorX, startY + idx * step + (finalPt / 72) * 0.82, { align: align });
+        doc.text(tLine, anchorX, startY + idx * line1Step + (titlePt / 72) * 0.82, { align: l1Align });
       });
     }
   }

@@ -805,17 +805,25 @@
         const titlePx = ((Number(st.titleSizePt) || 10.5) * (PX / 72)).toFixed(1);
         const subPx = ((Number(st.subSizePt) || 7.5) * (PX / 72)).toFixed(1);
 
-        cell.innerHTML =
-          numBadge +
-          barHtml +
-          `<div class="ffs-slot-body ${extraClass}" style="text-align:${escapeHtml(st.align || "left")}">` +
-            iconHtml +
-            badgeHtml +
-            `<div class="ffs-slot-texts">` +
-              `<div class="ffs-slot-l1" style="color:${escapeHtml(st.textColor || "#0f172a")};font-size:${titlePx}px;font-weight:${st.boldTitle !== false ? 700 : 400}">${escapeHtml(l1)}</div>` +
+        const hasLeftCol = Boolean(badgeHtml || l2);
+        const leftColHtml = hasLeftCol
+          ? `<div class="ffs-slot-left">` +
+              badgeHtml +
               (l2
                 ? `<div class="ffs-slot-l2" style="color:${escapeHtml(st.subColor || "#475569")};font-size:${subPx}px">${escapeHtml(l2)}</div>`
                 : "") +
+            `</div>`
+          : "";
+
+        const l1Align = hasLeftCol ? "right" : (st.align || "right");
+        cell.innerHTML =
+          numBadge +
+          barHtml +
+          `<div class="ffs-slot-body ${extraClass}">` +
+            iconHtml +
+            leftColHtml +
+            `<div class="ffs-slot-right" style="text-align:${escapeHtml(l1Align)};justify-content:${l1Align === "center" ? "center" : l1Align === "left" ? "flex-start" : "flex-end"}">` +
+              `<div class="ffs-slot-l1" style="color:${escapeHtml(st.textColor || "#0f172a")};font-size:${titlePx}px;font-weight:${st.boldTitle !== false ? 700 : 400}">${escapeHtml(l1)}</div>` +
             `</div>` +
           `</div>`;
       }
