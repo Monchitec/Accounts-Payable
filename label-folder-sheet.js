@@ -1110,9 +1110,11 @@
     if (dom.ffsFieldBadge) dom.ffsFieldBadge.addEventListener("change", () => (state.fieldBadge = dom.ffsFieldBadge.value));
 
     if (dom.ffsStartPosInput) {
-      dom.ffsStartPosInput.addEventListener("input", () => {
+      const syncStartPos = () => {
         state.startPosition = Math.max(1, Math.min(30, parseInt(dom.ffsStartPosInput.value, 10) || 1));
-      });
+      };
+      dom.ffsStartPosInput.addEventListener("input", syncStartPos);
+      dom.ffsStartPosInput.addEventListener("change", syncStartPos);
     }
     if (dom.ffsCopiesInput) {
       dom.ffsCopiesInput.addEventListener("input", () => {
@@ -1126,10 +1128,15 @@
       dom.ffsClearSheetBtn.addEventListener("click", function () {
         const p = window.LabelSheetProfiles.getProfile(state.profileId);
         state.pages[state.currentPage] = createEmptyPage(p.perSheet);
+        state.startPosition = 1;
+        state.selectedSlot = 0;
+        if (dom.ffsStartPosInput) {
+          dom.ffsStartPosInput.value = 1;
+        }
         saveSheetState();
         renderSheetPreview();
         syncSlotInspector();
-        getShared().showToast(`Cleared Page ${state.currentPage + 1}.`);
+        getShared().showToast(`Cleared Page ${state.currentPage + 1}. Start Slot reset to #1.`);
       });
     }
 
