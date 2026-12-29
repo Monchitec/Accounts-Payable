@@ -631,11 +631,28 @@
       }
     });
 
-    state.selectedSlot = startIdx;
+    // Advance Start Slot automatically to the next available slot for consecutive placements
+    while (state.pages[pageIdx] && state.pages[pageIdx][slotIdx] && state.pages[pageIdx][slotIdx].status === "used") {
+      slotIdx++;
+      if (slotIdx >= perSheet) {
+        slotIdx = 0;
+        pageIdx++;
+      }
+    }
+    if (!state.pages[pageIdx]) {
+      state.pages[pageIdx] = createEmptyPage(perSheet);
+    }
+    state.currentPage = pageIdx;
+    state.startPosition = slotIdx + 1;
+    state.selectedSlot = slotIdx;
+    if (dom.ffsStartPosInput) {
+      dom.ffsStartPosInput.value = state.startPosition;
+    }
+
     saveSheetState();
     renderSheetPreview();
     syncSlotInspector();
-    getShared().showToast(`Placed ${placedCount} label${placedCount === 1 ? "" : "s"} starting at slot #${startIdx + 1}.`);
+    getShared().showToast(`Placed ${placedCount} label${placedCount === 1 ? "" : "s"} starting at slot #${startIdx + 1}. Next slot: #${state.startPosition}.`);
   }
 
   function generateFromSource() {
@@ -805,6 +822,12 @@
 
       cell.addEventListener("click", function () {
         state.selectedSlot = i;
+        if (slot.status === "empty") {
+          state.startPosition = i + 1;
+          if (dom.ffsStartPosInput) {
+            dom.ffsStartPosInput.value = state.startPosition;
+          }
+        }
         renderSheetPreview();
         syncSlotInspector();
       });

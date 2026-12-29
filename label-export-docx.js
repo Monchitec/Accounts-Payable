@@ -229,13 +229,11 @@
       const l2 = upper ? raw2.toUpperCase() : raw2;
       const badge = upper ? rawBadge.toUpperCase() : rawBadge;
 
-      const subLine = [l2, badge].filter(Boolean).join("  |  ");
-
-      const parts = [];
+      const textParts = [];
       if (l1) {
-        parts.push(
+        textParts.push(
           `<w:p>` +
-            `<w:pPr><w:jc w:val="${align}"/><w:spacing w:before="0" w:after="${subLine ? 20 : 0}" w:line="220" w:lineRule="auto"/></w:pPr>` +
+            `<w:pPr><w:jc w:val="${align}"/><w:spacing w:before="0" w:after="${l2 ? 16 : 0}" w:line="210" w:lineRule="auto"/></w:pPr>` +
             `<w:r>` +
               `<w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/>${boldTitle ? "<w:b/>" : ""}<w:color w:val="${textHex}"/><w:sz w:val="${titleHalfPt}"/><w:szCs w:val="${titleHalfPt}"/></w:rPr>` +
               `<w:t xml:space="preserve">${escXml(l1)}</w:t>` +
@@ -244,20 +242,75 @@
         );
       }
 
-      if (subLine) {
-        parts.push(
+      if (l2) {
+        textParts.push(
           `<w:p>` +
-            `<w:pPr><w:jc w:val="${align}"/><w:spacing w:before="0" w:after="0" w:line="200" w:lineRule="auto"/></w:pPr>` +
+            `<w:pPr><w:jc w:val="${align}"/><w:spacing w:before="0" w:after="0" w:line="190" w:lineRule="auto"/></w:pPr>` +
             `<w:r>` +
               `<w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/><w:color w:val="${subHex}"/><w:sz w:val="${subHalfPt}"/><w:szCs w:val="${subHalfPt}"/></w:rPr>` +
-              `<w:t xml:space="preserve">${escXml(subLine)}</w:t>` +
+              `<w:t xml:space="preserve">${escXml(l2)}</w:t>` +
             `</w:r>` +
           `</w:p>`
         );
       }
 
-      if (parts.length) {
-        paragraphsXml = parts.join("");
+      if (badge) {
+        const innerW = Math.max(1200, labelWidthTwips - 220);
+        const estBadgeW = Math.min(1380, Math.max(820, badge.length * 95 + 220));
+        const gapW = 80;
+        const leftW = Math.max(1000, innerW - estBadgeW - gapW);
+        const badgeHalfPt = Math.min(15, Math.max(12, subHalfPt));
+        const leftBody =
+          textParts.length
+            ? textParts.join("")
+            : `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="auto"/></w:pPr></w:p>`;
+
+        const noBorders =
+          `<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+          `<w:left w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+          `<w:bottom w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
+          `<w:right w:val="none" w:sz="0" w:space="0" w:color="auto"/>`;
+
+        paragraphsXml =
+          `<w:tbl>` +
+            `<w:tblPr>` +
+              `<w:tblW w:w="${innerW}" w:type="dxa"/>` +
+              `<w:tblLayout w:type="fixed"/>` +
+              `<w:tblBorders>${noBorders}<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/></w:tblBorders>` +
+              `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>` +
+            `</w:tblPr>` +
+            `<w:tblGrid><w:gridCol w:w="${leftW}"/><w:gridCol w:w="${gapW}"/><w:gridCol w:w="${estBadgeW}"/></w:tblGrid>` +
+            `<w:tr>` +
+              `<w:trPr><w:cantSplit/></w:trPr>` +
+              `<w:tc>` +
+                `<w:tcPr><w:tcW w:w="${leftW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders><w:vAlign w:val="center"/></w:tcPr>` +
+                leftBody +
+              `</w:tc>` +
+              `<w:tc>` +
+                `<w:tcPr><w:tcW w:w="${gapW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders></w:tcPr>` +
+                `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>` +
+              `</w:tc>` +
+              `<w:tc>` +
+                `<w:tcPr>` +
+                  `<w:tcW w:w="${estBadgeW}" w:type="dxa"/>` +
+                  `<w:tcBorders>${noBorders}</w:tcBorders>` +
+                  `<w:shd w:val="clear" w:color="auto" w:fill="${headerHex}"/>` +
+                  `<w:tcMar><w:top w:w="40" w:type="dxa"/><w:left w:w="70" w:type="dxa"/><w:bottom w:w="40" w:type="dxa"/><w:right w:w="70" w:type="dxa"/></w:tcMar>` +
+                  `<w:vAlign w:val="center"/>` +
+                `</w:tcPr>` +
+                `<w:p>` +
+                  `<w:pPr><w:jc w:val="center"/><w:spacing w:before="0" w:after="0" w:line="180" w:lineRule="auto"/></w:pPr>` +
+                  `<w:r>` +
+                    `<w:rPr><w:rFonts w:ascii="${fontName}" w:hAnsi="${fontName}" w:cs="${fontName}"/><w:b/><w:color w:val="FFFFFF"/><w:sz w:val="${badgeHalfPt}"/><w:szCs w:val="${badgeHalfPt}"/></w:rPr>` +
+                    `<w:t xml:space="preserve">${escXml(badge)}</w:t>` +
+                  `</w:r>` +
+                `</w:p>` +
+              `</w:tc>` +
+            `</w:tr>` +
+          `</w:tbl>` +
+          `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/><w:rPr><w:sz w:val="2"/></w:rPr></w:pPr></w:p>`;
+      } else if (textParts.length) {
+        paragraphsXml = textParts.join("");
       }
     }
 

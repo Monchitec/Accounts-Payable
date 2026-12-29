@@ -257,38 +257,66 @@
       const reqSubPt = Math.min(9.5, Math.max(6, Number(style.subSizePt) || 7.5));
 
       doc.setFont(fontName, boldTitle ? "bold" : "normal");
-      const titlePt = fitFontSizePt(doc, line1, maxTextW, reqTitlePt, 6.5);
-      const fittedLine1 = truncateToWidth(doc, line1, maxTextW);
+      let titlePt = reqTitlePt;
+      doc.setFontSize(titlePt);
+      let titleLines = doc.splitTextToSize(line1, maxTextW);
+
+      // Keep requested font size when wrapping fits in <= 2 lines; only gently shrink if > 2 lines
+      const minWrapPt = Math.max(8, reqTitlePt - 2);
+      while (titleLines.length > 2 && titlePt > minWrapPt) {
+        titlePt = Math.max(minWrapPt, Number((titlePt - 0.5).toFixed(1)));
+        doc.setFontSize(titlePt);
+        titleLines = doc.splitTextToSize(line1, maxTextW);
+      }
+      if (titleLines.length > 2) {
+        titleLines = [titleLines[0], truncateToWidth(doc, titleLines.slice(1).join(" "), maxTextW)];
+      }
 
       doc.setFont(fontName, "normal");
       const subPt = fitFontSizePt(doc, line2, maxTextW, reqSubPt, 5.5);
       const fittedLine2 = truncateToWidth(doc, line2, maxTextW);
 
-      const line1H = titlePt / 72;
+      const line1Step = (titlePt / 72) * 1.12;
+      const line1BlockH = titleLines.length * line1Step;
       const line2H = subPt / 72;
-      const gapIn = 0.035;
-      const totalH = line1H + gapIn + line2H;
+      const gapIn = titleLines.length > 1 ? 0.02 : 0.035;
+      const totalH = line1BlockH + gapIn + line2H;
       const startY = contentTop + Math.max(0, (availH - totalH) / 2);
 
       doc.setFont(fontName, boldTitle ? "bold" : "normal");
       doc.setFontSize(titlePt);
       doc.setTextColor(titleRgb[0], titleRgb[1], titleRgb[2]);
-      doc.text(fittedLine1, anchorX, startY + line1H * 0.82, { align: align });
+      titleLines.forEach(function (tLine, idx) {
+        doc.text(tLine, anchorX, startY + idx * line1Step + (titlePt / 72) * 0.82, { align: align });
+      });
 
       doc.setFont(fontName, "normal");
       doc.setFontSize(subPt);
       doc.setTextColor(subRgb[0], subRgb[1], subRgb[2]);
-      doc.text(fittedLine2, anchorX, startY + line1H + gapIn + line2H * 0.82, { align: align });
+      doc.text(fittedLine2, anchorX, startY + line1BlockH + gapIn + line2H * 0.82, { align: align });
     } else if (line1 || line2) {
       const singleText = line1 || line2;
       const reqPt = Math.min(14, Math.max(7.5, Number(style.titleSizePt) || 11));
       doc.setFont(fontName, boldTitle ? "bold" : "normal");
-      const finalPt = fitFontSizePt(doc, singleText, maxTextW, reqPt, 7);
-      const fitted = truncateToWidth(doc, singleText, maxTextW);
+      let finalPt = reqPt;
       doc.setFontSize(finalPt);
+      let lines = doc.splitTextToSize(singleText, maxTextW);
+      const minWrapPt = Math.max(8, reqPt - 2);
+      while (lines.length > 2 && finalPt > minWrapPt) {
+        finalPt = Math.max(minWrapPt, Number((finalPt - 0.5).toFixed(1)));
+        doc.setFontSize(finalPt);
+        lines = doc.splitTextToSize(singleText, maxTextW);
+      }
+      if (lines.length > 2) {
+        lines = [lines[0], truncateToWidth(doc, lines.slice(1).join(" "), maxTextW)];
+      }
+      const step = (finalPt / 72) * 1.15;
+      const blockH = lines.length * step;
+      const startY = contentTop + Math.max(0, (availH - blockH) / 2);
       doc.setTextColor(titleRgb[0], titleRgb[1], titleRgb[2]);
-      const baselineY = contentTop + availH / 2 + (finalPt / 72) * 0.34;
-      doc.text(fitted, anchorX, baselineY, { align: align });
+      lines.forEach(function (tLine, idx) {
+        doc.text(tLine, anchorX, startY + idx * step + (finalPt / 72) * 0.82, { align: align });
+      });
     }
   }
 
