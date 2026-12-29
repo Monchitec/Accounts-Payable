@@ -810,13 +810,13 @@
           barHtml +
           `<div class="ffs-slot-body ${extraClass}" style="text-align:${escapeHtml(st.align || "left")}">` +
             iconHtml +
+            badgeHtml +
             `<div class="ffs-slot-texts">` +
               `<div class="ffs-slot-l1" style="color:${escapeHtml(st.textColor || "#0f172a")};font-size:${titlePx}px;font-weight:${st.boldTitle !== false ? 700 : 400}">${escapeHtml(l1)}</div>` +
               (l2
                 ? `<div class="ffs-slot-l2" style="color:${escapeHtml(st.subColor || "#475569")};font-size:${subPx}px">${escapeHtml(l2)}</div>`
                 : "") +
             `</div>` +
-            badgeHtml +
           `</div>`;
       }
 

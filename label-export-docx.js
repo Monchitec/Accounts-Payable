@@ -279,17 +279,9 @@
               `<w:tblBorders>${noBorders}<w:insideH w:val="none" w:sz="0" w:space="0" w:color="auto"/><w:insideV w:val="none" w:sz="0" w:space="0" w:color="auto"/></w:tblBorders>` +
               `<w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="0" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="0" w:type="dxa"/></w:tblCellMar>` +
             `</w:tblPr>` +
-            `<w:tblGrid><w:gridCol w:w="${leftW}"/><w:gridCol w:w="${gapW}"/><w:gridCol w:w="${estBadgeW}"/></w:tblGrid>` +
+            `<w:tblGrid><w:gridCol w:w="${estBadgeW}"/><w:gridCol w:w="${gapW}"/><w:gridCol w:w="${leftW}"/></w:tblGrid>` +
             `<w:tr>` +
               `<w:trPr><w:cantSplit/></w:trPr>` +
-              `<w:tc>` +
-                `<w:tcPr><w:tcW w:w="${leftW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders><w:vAlign w:val="center"/></w:tcPr>` +
-                leftBody +
-              `</w:tc>` +
-              `<w:tc>` +
-                `<w:tcPr><w:tcW w:w="${gapW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders></w:tcPr>` +
-                `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>` +
-              `</w:tc>` +
               `<w:tc>` +
                 `<w:tcPr>` +
                   `<w:tcW w:w="${estBadgeW}" w:type="dxa"/>` +
@@ -305,6 +297,14 @@
                     `<w:t xml:space="preserve">${escXml(badge)}</w:t>` +
                   `</w:r>` +
                 `</w:p>` +
+              `</w:tc>` +
+              `<w:tc>` +
+                `<w:tcPr><w:tcW w:w="${gapW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders></w:tcPr>` +
+                `<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="20" w:lineRule="exact"/></w:pPr></w:p>` +
+              `</w:tc>` +
+              `<w:tc>` +
+                `<w:tcPr><w:tcW w:w="${leftW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders><w:vAlign w:val="center"/></w:tcPr>` +
+                leftBody +
               `</w:tc>` +
             `</w:tr>` +
           `</w:tbl>` +

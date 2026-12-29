@@ -202,7 +202,16 @@
       }
     }
 
-    // 4. Optional Right Badge (e.g. BOX 01 or FY 24/25)
+    // 4. Optional Vector Icon on Left
+    if (showIcon) {
+      const iconSize = Math.min(0.22, (contentBottom - contentTop) * 0.62);
+      const iconCx = contentLeft + iconSize / 2;
+      const iconCy = (contentTop + contentBottom) / 2;
+      drawVectorIconPdf(doc, slot.icon, iconCx, iconCy, iconSize, hdrRgb);
+      contentLeft += iconSize + 0.07;
+    }
+
+    // 5. Optional Left Badge (e.g. Vendor ID, BOX 01, or FY 24/25)
     const badgeTextRaw = sanitizePdfText(slot.badge || "").trim();
     const badgeText = uppercase ? badgeTextRaw.toUpperCase() : badgeTextRaw;
     if (badgeText) {
@@ -212,7 +221,7 @@
       const badgePadX = 0.06;
       const badgeW = Math.min(0.88, doc.getTextWidth(badgeText) + badgePadX * 2);
       const badgeH = 0.165;
-      const badgeX = contentRight - badgeW;
+      const badgeX = contentLeft;
       const badgeY = contentTop + (contentBottom - contentTop - badgeH) / 2;
 
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
@@ -225,16 +234,7 @@
         badgeY + badgeH / 2 + (badgePt / 72) * 0.34,
         { align: "center" }
       );
-      contentRight = badgeX - 0.06;
-    }
-
-    // 5. Optional Vector Icon on Left
-    if (showIcon) {
-      const iconSize = Math.min(0.22, (contentBottom - contentTop) * 0.62);
-      const iconCx = contentLeft + iconSize / 2;
-      const iconCy = (contentTop + contentBottom) / 2;
-      drawVectorIconPdf(doc, slot.icon, iconCx, iconCy, iconSize, hdrRgb);
-      contentLeft += iconSize + 0.07;
+      contentLeft = badgeX + badgeW + 0.07;
     }
 
     // 6. Text Lines (Primary + Optional Subtitle)
