@@ -172,20 +172,25 @@
     const contentBottom = y + h - (profile.safePaddingYIn || 0.045);
 
     const hdrRgb = hexToRgb(headerColor, [29, 78, 216]);
+    const barSizePt = Math.min(12, Math.max(1, Number(style.barSizePt) || 3.5));
+    const barSizeIn = barSizePt / 72;
+    let effectiveBottom = contentBottom;
+
     if (headerMode === "top-bar") {
-      const barH = Math.min(profile.defaultTopBarHeightIn || 0.125, h * 0.24);
+      const barH = Math.min(barSizeIn, h * 0.28);
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
       doc.rect(x, y, w, barH, "F");
-      contentTop = y + barH + 0.035;
+      contentTop = y + barH + 0.045;
     } else if (headerMode === "left-bar") {
-      const barW = 0.14;
+      const barW = Math.min(Math.max(barSizeIn, 0.04), 0.22);
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
       doc.rect(x, y, barW, h, "F");
       contentLeft = x + barW + 0.07;
     } else if (headerMode === "bottom-bar") {
-      const barH = Math.min(0.09, h * 0.16);
+      const barH = Math.min(barSizeIn, h * 0.24);
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
       doc.rect(x, y + h - barH, w, barH, "F");
+      effectiveBottom = y + h - barH - 0.04;
     }
 
     // 3. Optional Border
@@ -204,14 +209,14 @@
 
     // 4. Optional Vector Icon on Left
     if (showIcon) {
-      const iconSize = Math.min(0.22, (contentBottom - contentTop) * 0.62);
+      const iconSize = Math.min(0.22, (effectiveBottom - contentTop) * 0.62);
       const iconCx = contentLeft + iconSize / 2;
-      const iconCy = (contentTop + contentBottom) / 2;
+      const iconCy = (contentTop + effectiveBottom) / 2;
       drawVectorIconPdf(doc, slot.icon, iconCx, iconCy, iconSize, hdrRgb);
       contentLeft += iconSize + 0.07;
     }
 
-    // 5. Left Column: Top-aligned Badge + Line 2 directly underneath
+    // 5. Left Column: Badge + Line 2 underneath (vertically centered by default to align with Line 1)
     const rawLine1 = sanitizePdfText(slot.line1 || "").trim();
     const rawLine2 = sanitizePdfText(slot.line2 || "").trim();
     const badgeTextRaw = sanitizePdfText(slot.badge || "").trim();
@@ -221,50 +226,72 @@
 
     const titleRgb = hexToRgb(textColor, [15, 23, 42]);
     const subRgb = hexToRgb(subColor, [71, 85, 105]);
-    const availH = Math.max(0.18, contentBottom - contentTop);
+    const availH = Math.max(0.18, effectiveBottom - contentTop);
     const reqSubPt = Math.min(9.5, Math.max(6, Number(style.subSizePt) || 7.5));
+    const reqBadgePt = Math.min(13, Math.max(6, Number(style.badgeSizePt) || 9));
+    const leftVAlign = style.leftVAlign || "middle";
 
     const leftColX = contentLeft;
     let leftColW = 0;
-    let leftNextY = contentTop;
 
+    // Pre-measure Left Column block height so it can be cleanly centered/aligned
+    let badgeW = 0;
+    let badgeH = 0;
     if (badgeText) {
       doc.setFont(fontName, "bold");
-      const badgePt = Math.min(7.5, Math.max(6, reqSubPt));
-      doc.setFontSize(badgePt);
-      const badgePadX = 0.06;
-      const badgeW = Math.min(0.96, doc.getTextWidth(badgeText) + badgePadX * 2);
-      const badgeH = 0.16;
-      const badgeX = leftColX;
-      const badgeY = contentTop;
+      doc.setFontSize(reqBadgePt);
+      badgeW = Math.min(1.25, doc.getTextWidth(badgeText) + 0.14);
+      badgeH = Math.min(0.26, Math.max(0.16, (reqBadgePt / 72) * 1.48));
+    }
 
+    let subPt = reqSubPt;
+    let fittedLine2 = "";
+    let line2H = 0;
+    let line2W = 0;
+    if (line2) {
+      const maxSubW = Math.min(1.28, (contentRight - leftColX) * 0.44);
+      doc.setFont(fontName, "normal");
+      subPt = fitFontSizePt(doc, line2, maxSubW, reqSubPt, 5.5);
+      fittedLine2 = truncateToWidth(doc, line2, maxSubW);
+      line2W = doc.getTextWidth(fittedLine2);
+      line2H = subPt / 72;
+    }
+
+    const leftGap = badgeText && line2 ? 0.035 : 0;
+    const leftBlockH = badgeH + leftGap + line2H;
+    let leftStartY = contentTop;
+    if (leftVAlign === "middle") {
+      leftStartY = contentTop + Math.max(0, (availH - leftBlockH) / 2);
+    } else if (leftVAlign === "bottom") {
+      leftStartY = Math.max(contentTop, effectiveBottom - leftBlockH);
+    }
+
+    let leftCursorY = leftStartY;
+    if (badgeText) {
+      doc.setFont(fontName, "bold");
+      doc.setFontSize(reqBadgePt);
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
-      doc.roundedRect(badgeX, badgeY, badgeW, badgeH, 0.03, 0.03, "F");
-
+      doc.roundedRect(leftColX, leftCursorY, badgeW, badgeH, 0.03, 0.03, "F");
       doc.setTextColor(255, 255, 255);
       doc.text(
-        truncateToWidth(doc, badgeText, badgeW - 0.04),
-        badgeX + badgeW / 2,
-        badgeY + badgeH / 2 + (badgePt / 72) * 0.34,
+        truncateToWidth(doc, badgeText, badgeW - 0.05),
+        leftColX + badgeW / 2,
+        leftCursorY + badgeH / 2 + (reqBadgePt / 72) * 0.34,
         { align: "center" }
       );
       leftColW = Math.max(leftColW, badgeW);
-      leftNextY = badgeY + badgeH + 0.035;
+      leftCursorY += badgeH + leftGap;
     }
 
     if (line2) {
-      const maxSubW = Math.min(1.15, (contentRight - leftColX) * 0.42);
       doc.setFont(fontName, "normal");
-      const subPt = fitFontSizePt(doc, line2, maxSubW, reqSubPt, 5.5);
-      const fittedLine2 = truncateToWidth(doc, line2, maxSubW);
-      const line2W = doc.getTextWidth(fittedLine2);
       doc.setFontSize(subPt);
       doc.setTextColor(subRgb[0], subRgb[1], subRgb[2]);
-      doc.text(fittedLine2, leftColX, leftNextY + (subPt / 72) * 0.82, { align: "left" });
+      doc.text(fittedLine2, leftColX, leftCursorY + line2H * 0.82, { align: "left" });
       leftColW = Math.max(leftColW, line2W);
     }
 
-    // 6. Right Column: Line 1 aligned to the right edge with a clear gap from Left Column
+    // 6. Right Column: Line 1 aligned to the right edge, vertically centered
     if (line1) {
       const rightStartX = leftColW > 0 ? leftColX + leftColW + 0.12 : contentLeft;
       const maxTextW = Math.max(0.6, contentRight - rightStartX);

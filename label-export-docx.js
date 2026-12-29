@@ -196,12 +196,15 @@
       rightB = `<w:right w:val="${bVal}" w:sz="${borderSz}" w:space="0" w:color="${borderHex}"/>`;
     }
 
+    const barSizePt = Math.min(12, Math.max(1, Number(style.barSizePt) || 3.5));
+    const barSzEighths = Math.max(8, Math.min(96, Math.round(barSizePt * 8)));
+
     if (isFilled && headerMode === "top-bar") {
-      topB = `<w:top w:val="single" w:sz="48" w:space="0" w:color="${headerHex}"/>`;
+      topB = `<w:top w:val="single" w:sz="${barSzEighths}" w:space="0" w:color="${headerHex}"/>`;
     } else if (isFilled && headerMode === "left-bar") {
-      leftB = `<w:left w:val="single" w:sz="56" w:space="0" w:color="${headerHex}"/>`;
+      leftB = `<w:left w:val="single" w:sz="${barSzEighths}" w:space="0" w:color="${headerHex}"/>`;
     } else if (isFilled && headerMode === "bottom-bar") {
-      bottomB = `<w:bottom w:val="single" w:sz="36" w:space="0" w:color="${headerHex}"/>`;
+      bottomB = `<w:bottom w:val="single" w:sz="${barSzEighths}" w:space="0" w:color="${headerHex}"/>`;
     }
 
     const shdXml =
@@ -220,6 +223,9 @@
       const subHex = cleanHex(style.subColor, "475569");
       const titleHalfPt = Math.round(Math.min(13, Math.max(7, Number(style.titleSizePt) || 10.5)) * 2);
       const subHalfPt = Math.round(Math.min(9.5, Math.max(6, Number(style.subSizePt) || 7.5)) * 2);
+      const badgeHalfPt = Math.round(Math.min(13, Math.max(6, Number(style.badgeSizePt) || 9)) * 2);
+      const leftVAlignWord =
+        style.leftVAlign === "top" ? "top" : style.leftVAlign === "bottom" ? "bottom" : "center";
 
       const raw1 = String(slot.line1 || "").trim();
       const raw2 = String(slot.line2 || "").trim();
@@ -232,11 +238,10 @@
       if (badge || l2) {
         const innerW = Math.max(1200, labelWidthTwips - 220);
         const estBadgeW = badge
-          ? Math.min(1480, Math.max(880, badge.length * 95 + 220))
+          ? Math.min(1700, Math.max(940, Math.round(badge.length * (badgeHalfPt * 6.5) + 220)))
           : Math.min(1300, Math.max(780, l2.length * 80 + 140));
         const gapW = 160;
         const rightW = Math.max(1000, innerW - estBadgeW - gapW);
-        const badgeHalfPt = Math.min(15, Math.max(12, subHalfPt));
 
         const noBorders =
           `<w:top w:val="none" w:sz="0" w:space="0" w:color="auto"/>` +
@@ -290,7 +295,7 @@
             `<w:tr>` +
               `<w:trPr><w:cantSplit/></w:trPr>` +
               `<w:tc>` +
-                `<w:tcPr><w:tcW w:w="${estBadgeW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders><w:vAlign w:val="top"/></w:tcPr>` +
+                `<w:tcPr><w:tcW w:w="${estBadgeW}" w:type="dxa"/><w:tcBorders>${noBorders}</w:tcBorders><w:vAlign w:val="${leftVAlignWord}"/></w:tcPr>` +
                 leftCellParts.join("") +
               `</w:tc>` +
               `<w:tc>` +

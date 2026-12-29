@@ -264,6 +264,9 @@
       "ffsTitleSize",
       "ffsSubSize",
       "ffsAlignSelect",
+      "ffsBadgeSize",
+      "ffsBarSize",
+      "ffsLeftVAlign",
       "ffsBoldCheck",
       "ffsUpperCheck",
       "ffsShowIconCheck",
@@ -774,17 +777,20 @@
           cell.style.border = `${Math.max(1, Number(st.borderWidthPt) || 1)}px ${st.borderStyle} ${st.borderColor || "#94a3b8"}`;
         }
 
+        const barSizePt = Math.min(12, Math.max(1, Number(st.barSizePt) || 3.5));
+        const barPx = Math.max(1.5, Number((barSizePt * (PX / 72)).toFixed(1)));
         let barHtml = "";
-        let extraClass = "";
+        let bodyInsetStyle = "";
         if (st.headerMode === "top-bar") {
-          barHtml = `<span class="ffs-bar ffs-bar--top" style="background:${escapeHtml(st.headerColor || "#1d4ed8")}"></span>`;
-          extraClass = "has-top-bar";
+          barHtml = `<span class="ffs-bar ffs-bar--top" style="background:${escapeHtml(st.headerColor || "#1d4ed8")};height:${barPx}px"></span>`;
+          bodyInsetStyle = `top:${(barPx + 3).toFixed(1)}px;`;
         } else if (st.headerMode === "left-bar") {
-          barHtml = `<span class="ffs-bar ffs-bar--left" style="background:${escapeHtml(st.headerColor || "#1d4ed8")}"></span>`;
-          extraClass = "has-left-bar";
+          const leftW = Math.max(3, barPx);
+          barHtml = `<span class="ffs-bar ffs-bar--left" style="background:${escapeHtml(st.headerColor || "#1d4ed8")};width:${leftW}px"></span>`;
+          bodyInsetStyle = `left:${(leftW + 4).toFixed(1)}px;`;
         } else if (st.headerMode === "bottom-bar") {
-          barHtml = `<span class="ffs-bar ffs-bar--bottom" style="background:${escapeHtml(st.headerColor || "#1d4ed8")}"></span>`;
-          extraClass = "has-bottom-bar";
+          barHtml = `<span class="ffs-bar ffs-bar--bottom" style="background:${escapeHtml(st.headerColor || "#1d4ed8")};height:${barPx}px"></span>`;
+          bodyInsetStyle = `bottom:${(barPx + 3).toFixed(1)}px;`;
         }
 
         const upper = st.uppercase !== false;
@@ -798,16 +804,19 @@
             ? `<span class="ffs-slot-icon" style="color:${escapeHtml(st.headerColor || "#1d4ed8")}">${iconObj.svg}</span>`
             : "";
 
+        const badgePx = ((Math.min(13, Math.max(6, Number(st.badgeSizePt) || 9))) * (PX / 72)).toFixed(1);
         const badgeHtml = badge
-          ? `<span class="ffs-slot-badge" style="background:${escapeHtml(st.headerColor || "#1d4ed8")}">${escapeHtml(badge)}</span>`
+          ? `<span class="ffs-slot-badge" style="background:${escapeHtml(st.headerColor || "#1d4ed8")};font-size:${badgePx}px">${escapeHtml(badge)}</span>`
           : "";
 
         const titlePx = ((Number(st.titleSizePt) || 10.5) * (PX / 72)).toFixed(1);
         const subPx = ((Number(st.subSizePt) || 7.5) * (PX / 72)).toFixed(1);
+        const leftVAlign = st.leftVAlign || "middle";
+        const leftJustify = leftVAlign === "top" ? "flex-start" : leftVAlign === "bottom" ? "flex-end" : "center";
 
         const hasLeftCol = Boolean(badgeHtml || l2);
         const leftColHtml = hasLeftCol
-          ? `<div class="ffs-slot-left">` +
+          ? `<div class="ffs-slot-left" style="justify-content:${leftJustify}">` +
               badgeHtml +
               (l2
                 ? `<div class="ffs-slot-l2" style="color:${escapeHtml(st.subColor || "#475569")};font-size:${subPx}px">${escapeHtml(l2)}</div>`
@@ -819,7 +828,7 @@
         cell.innerHTML =
           numBadge +
           barHtml +
-          `<div class="ffs-slot-body ${extraClass}">` +
+          `<div class="ffs-slot-body" style="${bodyInsetStyle}">` +
             iconHtml +
             leftColHtml +
             `<div class="ffs-slot-right" style="text-align:${escapeHtml(l1Align)};justify-content:${l1Align === "center" ? "center" : l1Align === "left" ? "flex-start" : "flex-end"}">` +
@@ -952,6 +961,9 @@
     if (dom.ffsTitleSize) dom.ffsTitleSize.value = st.titleSizePt || 10.5;
     if (dom.ffsSubSize) dom.ffsSubSize.value = st.subSizePt || 7.5;
     if (dom.ffsAlignSelect) dom.ffsAlignSelect.value = st.align || "left";
+    if (dom.ffsBadgeSize) dom.ffsBadgeSize.value = st.badgeSizePt || 9;
+    if (dom.ffsBarSize) dom.ffsBarSize.value = st.barSizePt || 3.5;
+    if (dom.ffsLeftVAlign) dom.ffsLeftVAlign.value = st.leftVAlign || "middle";
     if (dom.ffsBoldCheck) dom.ffsBoldCheck.checked = st.boldTitle !== false;
     if (dom.ffsUpperCheck) dom.ffsUpperCheck.checked = st.uppercase !== false;
     if (dom.ffsShowIconCheck) dom.ffsShowIconCheck.checked = Boolean(st.showIcon);
@@ -986,6 +998,9 @@
       fontFamily: (dom.ffsFontFamily && dom.ffsFontFamily.value) || "sans",
       titleSizePt: parseFloat(dom.ffsTitleSize && dom.ffsTitleSize.value) || 10.5,
       subSizePt: parseFloat(dom.ffsSubSize && dom.ffsSubSize.value) || 7.5,
+      badgeSizePt: parseFloat(dom.ffsBadgeSize && dom.ffsBadgeSize.value) || 9,
+      barSizePt: parseFloat(dom.ffsBarSize && dom.ffsBarSize.value) || 3.5,
+      leftVAlign: (dom.ffsLeftVAlign && dom.ffsLeftVAlign.value) || "middle",
       align: (dom.ffsAlignSelect && dom.ffsAlignSelect.value) || "left",
       boldTitle: dom.ffsBoldCheck ? dom.ffsBoldCheck.checked : true,
       uppercase: dom.ffsUpperCheck ? dom.ffsUpperCheck.checked : true,
@@ -1253,6 +1268,9 @@
       dom.ffsFontFamily,
       dom.ffsTitleSize,
       dom.ffsSubSize,
+      dom.ffsBadgeSize,
+      dom.ffsBarSize,
+      dom.ffsLeftVAlign,
       dom.ffsAlignSelect,
       dom.ffsBoldCheck,
       dom.ffsUpperCheck,
