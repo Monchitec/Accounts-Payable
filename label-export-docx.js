@@ -237,10 +237,11 @@
 
       if (badge || l2) {
         const innerW = Math.max(1200, labelWidthTwips - 220);
+        const maxBadgeTwips = Math.round(innerW * 0.52);
         const estBadgeW = badge
-          ? Math.min(1700, Math.max(940, Math.round(badge.length * (badgeHalfPt * 6.5) + 220)))
-          : Math.min(1300, Math.max(780, l2.length * 80 + 140));
-        const gapW = 160;
+          ? Math.min(maxBadgeTwips, Math.max(940, Math.round(badge.length * (badgeHalfPt * 6.5) + 220)))
+          : Math.min(Math.round(innerW * 0.44), Math.max(780, l2.length * 80 + 140));
+        const gapW = 140;
         const rightW = Math.max(1000, innerW - estBadgeW - gapW);
 
         const noBorders =

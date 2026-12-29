@@ -235,13 +235,17 @@
     let leftColW = 0;
 
     // Pre-measure Left Column block height so it can be cleanly centered/aligned
+    const usableW = Math.max(1.2, contentRight - leftColX);
+    const maxBadgeW = usableW * 0.52;
+    let badgePt = reqBadgePt;
     let badgeW = 0;
     let badgeH = 0;
     if (badgeText) {
       doc.setFont(fontName, "bold");
-      doc.setFontSize(reqBadgePt);
-      badgeW = Math.min(1.25, doc.getTextWidth(badgeText) + 0.14);
-      badgeH = Math.min(0.26, Math.max(0.16, (reqBadgePt / 72) * 1.48));
+      badgePt = fitFontSizePt(doc, badgeText, maxBadgeW - 0.12, reqBadgePt, 6.5);
+      doc.setFontSize(badgePt);
+      badgeW = Math.min(maxBadgeW, doc.getTextWidth(badgeText) + 0.14);
+      badgeH = Math.min(0.26, Math.max(0.16, (badgePt / 72) * 1.48));
     }
 
     let subPt = reqSubPt;
@@ -249,7 +253,7 @@
     let line2H = 0;
     let line2W = 0;
     if (line2) {
-      const maxSubW = Math.min(1.28, (contentRight - leftColX) * 0.44);
+      const maxSubW = Math.min(1.5, usableW * 0.48);
       doc.setFont(fontName, "normal");
       subPt = fitFontSizePt(doc, line2, maxSubW, reqSubPt, 5.5);
       fittedLine2 = truncateToWidth(doc, line2, maxSubW);
@@ -269,14 +273,14 @@
     let leftCursorY = leftStartY;
     if (badgeText) {
       doc.setFont(fontName, "bold");
-      doc.setFontSize(reqBadgePt);
+      doc.setFontSize(badgePt);
       doc.setFillColor(hdrRgb[0], hdrRgb[1], hdrRgb[2]);
       doc.roundedRect(leftColX, leftCursorY, badgeW, badgeH, 0.03, 0.03, "F");
       doc.setTextColor(255, 255, 255);
       doc.text(
         truncateToWidth(doc, badgeText, badgeW - 0.05),
         leftColX + badgeW / 2,
-        leftCursorY + badgeH / 2 + (reqBadgePt / 72) * 0.34,
+        leftCursorY + badgeH / 2 + (badgePt / 72) * 0.34,
         { align: "center" }
       );
       leftColW = Math.max(leftColW, badgeW);

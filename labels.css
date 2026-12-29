@@ -1657,7 +1657,7 @@
   align-items: flex-start;
   justify-content: center;
   gap: 2px;
-  max-width: 40%;
+  max-width: 54%;
 }
 
 .ffs-slot-right {
@@ -1695,7 +1695,7 @@
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 3px;
-  max-width: 96px;
+  max-width: 100%;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
