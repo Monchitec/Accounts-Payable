@@ -606,6 +606,7 @@
       "labelsView",
       "lblTabBox",
       "lblTabFolder",
+      "lblTabFolderSheet",
       "lblTabPrint",
       "lblTabQueuePill",
       "lblQueueCountBadge",
@@ -614,6 +615,7 @@
       "lblHeaderPdfBtn",
       "lblDesignerWorkspace",
       "lblPrintWorkspace",
+      "lblFolderSheetWorkspace",
       "lblTemplateSelect",
       "lblSaveTemplateBtn",
       "lblDuplicateDesignBtn",
@@ -2513,17 +2515,31 @@
 
     dom.lblTabBox.classList.toggle("is-active", tabName === "box");
     dom.lblTabFolder.classList.toggle("is-active", tabName === "folder");
+    if (dom.lblTabFolderSheet) {
+      dom.lblTabFolderSheet.classList.toggle("is-active", tabName === "folder-sheet");
+    }
     dom.lblTabPrint.classList.toggle("is-active", tabName === "print");
 
     dom.lblTabBox.setAttribute("aria-selected", tabName === "box" ? "true" : "false");
     dom.lblTabFolder.setAttribute("aria-selected", tabName === "folder" ? "true" : "false");
+    if (dom.lblTabFolderSheet) {
+      dom.lblTabFolderSheet.setAttribute("aria-selected", tabName === "folder-sheet" ? "true" : "false");
+    }
     dom.lblTabPrint.setAttribute("aria-selected", tabName === "print" ? "true" : "false");
 
     const isPrint = tabName === "print";
-    dom.lblDesignerWorkspace.hidden = isPrint;
+    const isFolderSheet = tabName === "folder-sheet";
+    dom.lblDesignerWorkspace.hidden = isPrint || isFolderSheet;
     dom.lblPrintWorkspace.hidden = !isPrint;
+    if (dom.lblFolderSheetWorkspace) {
+      dom.lblFolderSheetWorkspace.hidden = !isFolderSheet;
+    }
 
-    if (!isPrint) {
+    if (isFolderSheet) {
+      if (window.LabelFolderSheet && typeof window.LabelFolderSheet.onActivate === "function") {
+        window.LabelFolderSheet.onActivate();
+      }
+    } else if (!isPrint) {
       dom.lblBoxControlsCard.hidden = tabName !== "box";
       dom.lblFolderControlsCard.hidden = tabName !== "folder";
       renderTemplateSelect();
@@ -2554,7 +2570,7 @@
 
   function bindEvents() {
     // Subtabs
-    [dom.lblTabBox, dom.lblTabFolder, dom.lblTabPrint].forEach((btn) => {
+    [dom.lblTabBox, dom.lblTabFolder, dom.lblTabFolderSheet, dom.lblTabPrint].forEach((btn) => {
       if (!btn) return;
       btn.addEventListener("click", () => switchSubTab(btn.dataset.lblTab));
     });
@@ -3247,6 +3263,16 @@
     }
   };
 
+  window.LabelDesignerShared = {
+    COLOR_THEMES: COLOR_THEMES,
+    FONT_STACKS: FONT_STACKS,
+    ICONS: ICONS,
+    getCustomPalettes: function () {
+      return Array.isArray(state.customPalettes) ? state.customPalettes : [];
+    },
+    showToast: showToast
+  };
+
   window.LabelDesigner = {
     init: init,
     onActivate: function () {
@@ -3256,6 +3282,8 @@
       renderLivePreview();
       if (state.activeTab === "print") {
         renderPrintSheetPreview();
+      } else if (state.activeTab === "folder-sheet" && window.LabelFolderSheet) {
+        window.LabelFolderSheet.onActivate();
       }
     }
   };

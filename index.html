@@ -772,6 +772,17 @@
             </svg>
             <span>Employee Folder Labels</span>
           </button>
+          <button type="button" class="lbl-subtab" id="lblTabFolderSheet" role="tab" aria-selected="false" data-lbl-tab="folder-sheet">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="3" y="3" width="8" height="4" rx="1" />
+              <rect x="13" y="3" width="8" height="4" rx="1" />
+              <rect x="3" y="10" width="8" height="4" rx="1" />
+              <rect x="13" y="10" width="8" height="4" rx="1" />
+              <rect x="3" y="17" width="8" height="4" rx="1" />
+              <rect x="13" y="17" width="8" height="4" rx="1" />
+            </svg>
+            <span>File Folder Sheet (UNV80011)</span>
+          </button>
           <button type="button" class="lbl-subtab" id="lblTabPrint" role="tab" aria-selected="false" data-lbl-tab="print">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <rect x="3" y="3" width="7" height="7" />
@@ -1358,6 +1369,277 @@
             <div id="lblSheetPreviewMount"></div>
           </div>
         </div>
+      </section>
+
+      <!-- ==================================================================
+           FILE FOLDER ADHESIVE SHEET WORKSPACE (UNV80011 / AVERY 8366)
+           ================================================================== -->
+      <section class="ffs-workspace" id="lblFolderSheetWorkspace" hidden aria-label="File Folder Adhesive Sheet Designer">
+        <!-- LEFT COLUMN: SHEET PROFILE, DATA SOURCE & AUTO-GENERATION -->
+        <aside class="ffs-col ffs-col--left">
+          <div class="lbl-card">
+            <div class="lbl-card-head">
+              <h3>Adhesive Sheet Profile</h3>
+            </div>
+            <select id="ffsProfileSelect" class="lbl-select" aria-label="Label sheet profile"></select>
+            <p class="ffs-specs-note" id="ffsProfileSpecs">US Letter (8.5"×11") · 2 cols × 15 rows (30/sheet) · 3.4375" × 0.667"</p>
+          </div>
+
+          <div class="lbl-card">
+            <div class="lbl-card-head">
+              <h3>Auto-Generate Labels</h3>
+              <span class="ffs-count-pill" id="ffsSelectedCount">0 selected</span>
+            </div>
+
+            <div class="ffs-source-tabs" role="tablist">
+              <button type="button" class="ffs-source-btn is-active" id="ffsSourceVendorsBtn">Vendors</button>
+              <button type="button" class="ffs-source-btn" id="ffsSourceCategoriesBtn">Categories</button>
+              <button type="button" class="ffs-source-btn" id="ffsSourceManualBtn">Manual</button>
+            </div>
+
+            <div id="ffsDataFilterPanel">
+              <input type="search" id="ffsSearchInput" class="lbl-input" placeholder="Search vendor, ID, category..." />
+              <div class="ffs-filter-row">
+                <select id="ffsCategoryFilter" class="lbl-select" aria-label="Filter by category"></select>
+                <select id="ffsBoxFilter" class="lbl-select" aria-label="Filter by box"></select>
+              </div>
+              <div class="ffs-sel-actions">
+                <button type="button" class="lbl-mini-btn" id="ffsSelectAllBtn">Select Filtered</button>
+                <button type="button" class="lbl-mini-btn" id="ffsClearSelectionBtn">Clear</button>
+              </div>
+              <div class="ffs-records-list" id="ffsRecordsList"></div>
+
+              <div class="ffs-field-map">
+                <label class="ffs-field-row">
+                  <span>Line 1</span>
+                  <select id="ffsFieldLine1" class="lbl-select">
+                    <option value="vendorName">Vendor / Category Name</option>
+                    <option value="vendorIdName">Vendor ID - Name</option>
+                    <option value="category">Category Only</option>
+                    <option value="vendorId">Vendor ID</option>
+                  </select>
+                </label>
+                <label class="ffs-field-row">
+                  <span>Line 2</span>
+                  <select id="ffsFieldLine2" class="lbl-select">
+                    <option value="vendorIdBox">Vendor ID · BOX</option>
+                    <option value="categoryBox">Category · BOX</option>
+                    <option value="category">Category</option>
+                    <option value="vendorId">Vendor ID</option>
+                    <option value="fiscalYear">Fiscal Year</option>
+                    <option value="none">None (1-line label)</option>
+                  </select>
+                </label>
+                <label class="ffs-field-row">
+                  <span>Right Badge</span>
+                  <select id="ffsFieldBadge" class="lbl-select">
+                    <option value="fiscalYear">Fiscal Year</option>
+                    <option value="box">BOX #</option>
+                    <option value="vendorId">Vendor ID</option>
+                    <option value="none">None</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+
+            <div id="ffsManualPanel" hidden>
+              <label class="ffs-field-stack">
+                <span>Primary Title / Category / Vendor</span>
+                <input type="text" id="ffsManualLine1" class="lbl-input" placeholder="e.g. AMERICAN EXPRESS" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Subtitle (Optional)</span>
+                <input type="text" id="ffsManualLine2" class="lbl-input" placeholder="e.g. A/P VENDORS · AMEX001" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Right Badge (Optional)</span>
+                <input type="text" id="ffsManualBadge" class="lbl-input" placeholder="e.g. FY 24/25" />
+              </label>
+            </div>
+
+            <div class="ffs-placement-row">
+              <label class="ffs-field-stack">
+                <span>Start Slot (1–30)</span>
+                <input type="number" id="ffsStartPosInput" class="lbl-input" min="1" max="30" value="1" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Copies Each</span>
+                <input type="number" id="ffsCopiesInput" class="lbl-input" min="1" max="30" value="1" />
+              </label>
+            </div>
+
+            <div class="ffs-gen-actions">
+              <button type="button" class="btn btn-primary" id="ffsGenerateBtn">Place on Sheet</button>
+              <button type="button" class="btn" id="ffsFillSheetBtn" title="Duplicate selected label across all remaining empty slots">Fill Sheet</button>
+              <button type="button" class="btn" id="ffsClearSheetBtn" title="Clear current page">Clear Page</button>
+            </div>
+          </div>
+        </aside>
+
+        <!-- CENTER COLUMN: INTERACTIVE 30-LABEL SHEET PREVIEW -->
+        <div class="ffs-col ffs-col--center">
+          <div class="ffs-sheet-toolbar">
+            <div class="ffs-toolbar-left">
+              <strong id="ffsSheetSummary">0 filled · 0 skipped · 30 empty</strong>
+              <span class="ffs-toolbar-hint">Click any slot (1–30) to edit or mark as already used</span>
+            </div>
+            <div class="ffs-toolbar-right">
+              <button type="button" class="lbl-mini-btn" id="ffsPrevPageBtn">← Prev</button>
+              <span class="lbl-page-indicator" id="ffsPageIndicator">Page 1 of 1</span>
+              <button type="button" class="lbl-mini-btn" id="ffsNextPageBtn">Next →</button>
+              <button type="button" class="lbl-mini-btn" id="ffsAddPageBtn">+ Page</button>
+              <button type="button" class="lbl-mini-btn lbl-mini-btn--danger" id="ffsRemovePageBtn">Remove</button>
+            </div>
+          </div>
+
+          <div class="ffs-sheet-stage">
+            <div id="ffsSheetCanvas"></div>
+          </div>
+        </div>
+
+        <!-- RIGHT COLUMN: SELECTED SLOT EDITOR, STYLE, TEMPLATES & EXPORT -->
+        <aside class="ffs-col ffs-col--right">
+          <div class="lbl-card">
+            <div class="lbl-card-head">
+              <h3>Export &amp; Print Precision</h3>
+            </div>
+            <div class="ffs-export-buttons">
+              <button type="button" class="btn btn-primary" id="ffsExportPdfBtn">Download Vector PDF (100%)</button>
+              <button type="button" class="btn" id="ffsExportDocxBtn">Download Editable Word (.docx)</button>
+              <button type="button" class="btn" id="ffsTestPrintBtn">Print Alignment Test Sheet (PDF)</button>
+            </div>
+            <div class="ffs-cal-grid">
+              <label class="ffs-field-stack">
+                <span>Offset X (mm)</span>
+                <input type="number" id="ffsOffsetXInput" class="lbl-input" step="0.5" min="-10" max="10" value="0" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Offset Y (mm)</span>
+                <input type="number" id="ffsOffsetYInput" class="lbl-input" step="0.5" min="-10" max="10" value="0" />
+              </label>
+            </div>
+            <label class="ffs-check-row">
+              <input type="checkbox" id="ffsShowGuidesCheck" />
+              <span>Include dashed cut guides (for plain-paper proofing)</span>
+            </label>
+            <p class="ffs-print-tip">Tip: Print PDF at <strong>100% Actual Size</strong> (disable Fit to Page) on US Letter.</p>
+          </div>
+
+          <div class="lbl-card">
+            <div class="lbl-card-head">
+              <h3>Selected Label <span class="ffs-slot-pill" id="ffsSelectedSlotBadge">Slot #1</span></h3>
+              <span class="ffs-status-tag" id="ffsSlotStatusLabel">Empty</span>
+            </div>
+            <div class="ffs-slot-actions">
+              <button type="button" class="lbl-mini-btn" id="ffsSlotDuplicateBtn">Duplicate</button>
+              <button type="button" class="lbl-mini-btn" id="ffsSlotToggleUsedBtn">Mark Used (Skip)</button>
+              <button type="button" class="lbl-mini-btn lbl-mini-btn--danger" id="ffsSlotClearBtn">Clear</button>
+            </div>
+
+            <label class="ffs-field-stack">
+              <span>Line 1 (Primary)</span>
+              <input type="text" id="ffsEditLine1" class="lbl-input" placeholder="Vendor, Category, or Title..." />
+            </label>
+            <label class="ffs-field-stack">
+              <span>Line 2 (Subtitle)</span>
+              <input type="text" id="ffsEditLine2" class="lbl-input" placeholder="Vendor ID, BOX, details..." />
+            </label>
+            <div class="ffs-two-col">
+              <label class="ffs-field-stack">
+                <span>Right Badge</span>
+                <input type="text" id="ffsEditBadge" class="lbl-input" placeholder="FY 24/25" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Icon</span>
+                <select id="ffsEditIcon" class="lbl-select"></select>
+              </label>
+            </div>
+          </div>
+
+          <div class="lbl-card">
+            <div class="lbl-card-head">
+              <h3>Style &amp; Saved Templates</h3>
+              <div class="lbl-card-head-actions">
+                <button type="button" class="lbl-mini-btn" id="ffsSaveTemplateBtn">Save</button>
+                <button type="button" class="lbl-mini-btn lbl-mini-btn--danger" id="ffsDeleteTemplateBtn" hidden>Delete</button>
+              </div>
+            </div>
+
+            <select id="ffsTemplateSelect" class="lbl-select" aria-label="File Folder Sheet template"></select>
+
+            <div class="ffs-two-col">
+              <label class="ffs-field-stack">
+                <span>Color Theme</span>
+                <select id="ffsThemeSelect" class="lbl-select"></select>
+              </label>
+              <label class="ffs-field-stack">
+                <span>Header Stripe</span>
+                <select id="ffsHeaderMode" class="lbl-select">
+                  <option value="top-bar">Top Color Bar</option>
+                  <option value="left-bar">Left Accent Bar</option>
+                  <option value="bottom-bar">Bottom Bar</option>
+                  <option value="none">None</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="ffs-colors-grid">
+              <label class="ffs-color-item"><span>Header</span><input type="color" id="ffsHeaderColor" value="#1d4ed8" /></label>
+              <label class="ffs-color-item"><span>Bg</span><input type="color" id="ffsBgColor" value="#ffffff" /></label>
+              <label class="ffs-color-item"><span>Title</span><input type="color" id="ffsTextColor" value="#0f172a" /></label>
+              <label class="ffs-color-item"><span>Sub</span><input type="color" id="ffsSubColor" value="#475569" /></label>
+              <label class="ffs-color-item"><span>Border</span><input type="color" id="ffsBorderColor" value="#93c5fd" /></label>
+            </div>
+
+            <div class="ffs-two-col">
+              <label class="ffs-field-stack">
+                <span>Border</span>
+                <select id="ffsBorderStyle" class="lbl-select">
+                  <option value="none">None</option>
+                  <option value="solid">Solid</option>
+                  <option value="dashed">Dashed</option>
+                </select>
+              </label>
+              <label class="ffs-field-stack">
+                <span>Font</span>
+                <select id="ffsFontFamily" class="lbl-select">
+                  <option value="sans">Sans (Arial / Helvetica)</option>
+                  <option value="geometric">Geometric (Calibri)</option>
+                  <option value="condensed">Condensed</option>
+                  <option value="serif">Serif (Times / Georgia)</option>
+                  <option value="mono">Monospace</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="ffs-three-col">
+              <label class="ffs-field-stack">
+                <span>Title pt</span>
+                <input type="number" id="ffsTitleSize" class="lbl-input" step="0.5" min="7" max="14" value="10.5" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Sub pt</span>
+                <input type="number" id="ffsSubSize" class="lbl-input" step="0.5" min="6" max="10" value="7.5" />
+              </label>
+              <label class="ffs-field-stack">
+                <span>Align</span>
+                <select id="ffsAlignSelect" class="lbl-select">
+                  <option value="left">Left</option>
+                  <option value="center">Center</option>
+                  <option value="right">Right</option>
+                </select>
+              </label>
+            </div>
+
+            <div class="ffs-checks-inline">
+              <label><input type="checkbox" id="ffsBoldCheck" checked /> Bold</label>
+              <label><input type="checkbox" id="ffsUpperCheck" checked /> Uppercase</label>
+              <label><input type="checkbox" id="ffsShowIconCheck" /> Icon</label>
+            </div>
+
+            <button type="button" class="btn ffs-full-btn" id="ffsApplyStyleAllBtn">Apply Style to All Filled Labels</button>
+          </div>
+        </aside>
       </section>
     </main>
 
@@ -2341,9 +2623,14 @@
   <script src="lib/pdf.min.js"></script>
   <script src="lib/pdf.worker.min.js"></script>
   <script src="lib/tesseract.min.js"></script>
+  <script src="lib/jspdf.umd.min.js"></script>
   <script src="data.js"></script>
   <script src="ocr.js"></script>
   <script src="labels.js"></script>
+  <script src="label-profiles.js"></script>
+  <script src="label-export-pdf.js"></script>
+  <script src="label-export-docx.js"></script>
+  <script src="label-folder-sheet.js"></script>
   <script src="chart-accounts.js"></script>
   <script src="app.js"></script>
 </body>
