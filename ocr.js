@@ -3301,9 +3301,407 @@
     };
   }
 
+  // ==========================================================================
+  // Check & Invoice Scanner UI (Simplified Optical Recognition Module)
+  // ==========================================================================
+
+  function initCheckScannerUi() {
+    const fileInput = document.getElementById("checkScannerFileInput");
+    const defaultPagesInput = document.getElementById("checkScannerDefaultPages");
+    const saveAllBtn = document.getElementById("checkScannerSaveAllBtn");
+    const clearBtn = document.getElementById("checkScannerClearBtn");
+    const progressPanel = document.getElementById("checkScannerProgressPanel");
+    const progressText = document.getElementById("checkScannerProgressText");
+    const progressBar = document.getElementById("checkScannerProgressBar");
+    const listEl = document.getElementById("checkScannerList");
+    const emptyEl = document.getElementById("checkScannerEmpty");
+
+    if (!fileInput || !listEl) return;
+
+    let scannerItems = [];
+    let nextItemId = 1;
+
+    function setProgress(text, pct, visible) {
+      if (!progressPanel) return;
+      progressPanel.hidden = !visible;
+      if (progressText) progressText.textContent = text || "";
+      if (progressBar) {
+        const clamped = Math.max(0, Math.min(100, Math.round(pct || 0)));
+        progressBar.style.width = clamped + "%";
+        progressBar.setAttribute("aria-valuenow", String(clamped));
+      }
+    }
+
+    function computePreviewPath(item) {
+      if (
+        window.VendorRecordsAPI &&
+        typeof window.VendorRecordsAPI.previewCheckArchivePath === "function"
+      ) {
+        return window.VendorRecordsAPI.previewCheckArchivePath(
+          {
+            fiscalYear: item.fiscalYear,
+            vendorId: item.vendorId,
+            vendorName: item.vendorName,
+            checkNumber: item.checkNumber,
+            invoiceId: item.invoiceId,
+            invoiceDate: item.invoiceDate
+          },
+          item.file ? item.file.name : "check.pdf"
+        );
+      }
+      return "invoices/" + (item.file ? item.file.name : "check.pdf");
+    }
+
+    function updateSaveAllButton() {
+      if (!saveAllBtn) return;
+      const unsavedReady = scannerItems.filter(
+        (it) => it.status !== "saved" && it.status !== "scanning"
+      );
+      saveAllBtn.disabled = unsavedReady.length === 0;
+    }
+
+    async function scanItem(item, index, total) {
+      item.status = "scanning";
+      item.statusMsg = "Reading page(s) " + item.pageSpec + "...";
+      renderList();
+
+      const basePct = total > 0 ? Math.round((index / total) * 100) : 0;
+      setProgress(
+        "Scanning " + (item.file ? item.file.name : "PDF") + " (page " + item.pageSpec + ")...",
+        Math.max(10, basePct),
+        true
+      );
+
+      try {
+        const res = await extractCheckStubFromFile(
+          item.file,
+          item.pageSpec,
+          function (msg) {
+            setProgress(
+              (item.file ? item.file.name : "PDF") + " — " + msg,
+              Math.max(15, basePct + 15),
+              true
+            );
+          }
+        );
+
+        item.fiscalYear = res.fiscalYear || item.fiscalYear || "FY 26/27";
+        item.vendorId = res.vendorId || "";
+        item.vendorName = res.vendorName || "";
+        item.checkNumber = res.checkNumber || "";
+        item.invoiceDate = res.invoiceDate || "";
+        item.invoiceId = res.invoiceId || "";
+        item.subject = res.description || "";
+        item.method = res.method || "OCR";
+        item.totalPages = res.totalPages || 1;
+        item.pagesScanned = res.pagesScanned || [1];
+
+        const detectedAny = Boolean(
+          item.vendorId || item.vendorName || item.checkNumber || item.invoiceId
+        );
+        item.status = detectedAny ? "ready" : "warning";
+        item.statusMsg = detectedAny
+          ? "Read p." + item.pagesScanned.join(",") + " (" + item.method + ")"
+          : "No check stub detected on p." + item.pagesScanned.join(",") + " — try another page #";
+      } catch (err) {
+        item.status = "error";
+        item.statusMsg =
+          "Error: " + (err && err.message ? err.message : "Could not read file");
+      }
+
+      renderList();
+    }
+
+    async function saveSingleItem(item) {
+      if (!item || item.status === "saved") return false;
+      if (
+        !window.VendorRecordsAPI ||
+        typeof window.VendorRecordsAPI.saveCheckPacketRecord !== "function"
+      ) {
+        item.status = "error";
+        item.statusMsg = "Records API unavailable.";
+        renderList();
+        return false;
+      }
+
+      try {
+        const result = await window.VendorRecordsAPI.saveCheckPacketRecord(
+          {
+            fiscalYear: item.fiscalYear,
+            box: "",
+            subject: item.subject,
+            checkNumber: item.checkNumber,
+            invoiceId: item.invoiceId,
+            invoiceDate: item.invoiceDate,
+            vendorId: item.vendorId,
+            vendorName: item.vendorName
+          },
+          item.file
+        );
+        item.status = "saved";
+        item.savedPath = result && result.savedPath ? result.savedPath : computePreviewPath(item);
+        item.statusMsg = "Saved ✓";
+        renderList();
+        return true;
+      } catch (err) {
+        item.status = "error";
+        item.statusMsg = err && err.message ? err.message : "Could not save record.";
+        renderList();
+        return false;
+      }
+    }
+
+    function createField(labelText, value, type, placeholder, onInput, extraClass) {
+      const wrap = document.createElement("div");
+      wrap.className = "form-field" + (extraClass ? " " + extraClass : "");
+      const lbl = document.createElement("label");
+      lbl.className = "form-label";
+      lbl.textContent = labelText;
+      const input = document.createElement("input");
+      input.type = type || "text";
+      input.className =
+        "form-input" +
+        (type === "text" && /ID|Check|Year/i.test(labelText) ? " form-input--mono" : "");
+      input.value = value || "";
+      if (placeholder) input.placeholder = placeholder;
+      input.addEventListener("input", function () {
+        onInput(input.value);
+      });
+      wrap.appendChild(lbl);
+      wrap.appendChild(input);
+      return wrap;
+    }
+
+    function renderList() {
+      listEl.textContent = "";
+      if (emptyEl) emptyEl.hidden = scannerItems.length > 0;
+      updateSaveAllButton();
+
+      const frag = document.createDocumentFragment();
+      for (let i = 0; i < scannerItems.length; i++) {
+        const item = scannerItems[i];
+        const card = document.createElement("div");
+        card.className =
+          "check-scanner-card" + (item.status === "saved" ? " is-saved" : "");
+
+        const head = document.createElement("div");
+        head.className = "check-scanner-card-head";
+
+        const meta = document.createElement("div");
+        meta.className = "check-scanner-file-meta";
+        const fname = document.createElement("span");
+        fname.className = "check-scanner-file-name";
+        fname.textContent = item.file ? item.file.name : "Document";
+        const badge = document.createElement("span");
+        badge.className =
+          "check-scanner-badge" +
+          (item.status === "saved"
+            ? " is-saved"
+            : item.status === "warning" || item.status === "error"
+              ? " is-warning"
+              : "");
+        badge.textContent = item.statusMsg || item.status;
+        meta.appendChild(fname);
+        meta.appendChild(badge);
+
+        const actions = document.createElement("div");
+        actions.className = "check-scanner-card-actions";
+
+        const pageInput = document.createElement("input");
+        pageInput.type = "text";
+        pageInput.className = "form-input form-input--mono check-ocr-pages-input";
+        pageInput.value = item.pageSpec;
+        pageInput.title = "Check page(s) in this PDF (e.g. 1, 1,2, 1-4)";
+        pageInput.placeholder = "Page(s)";
+        pageInput.disabled = item.status === "saved" || item.status === "scanning";
+        pageInput.addEventListener("input", function () {
+          item.pageSpec = pageInput.value.trim() || "1";
+        });
+
+        const rescanBtn = document.createElement("button");
+        rescanBtn.type = "button";
+        rescanBtn.className = "row-action-btn";
+        rescanBtn.textContent = "Re-scan";
+        rescanBtn.disabled = item.status === "saved" || item.status === "scanning";
+        rescanBtn.addEventListener("click", function () {
+          scanItem(item, 0, 1).then(function () {
+            setProgress("Done.", 100, false);
+          });
+        });
+
+        const saveBtn = document.createElement("button");
+        saveBtn.type = "button";
+        saveBtn.className = "btn btn-primary";
+        saveBtn.textContent = item.status === "saved" ? "Saved ✓" : "Save Record";
+        saveBtn.disabled = item.status === "saved" || item.status === "scanning";
+        saveBtn.addEventListener("click", function () {
+          saveSingleItem(item);
+        });
+
+        const removeBtn = document.createElement("button");
+        removeBtn.type = "button";
+        removeBtn.className = "row-action-btn row-action-btn--delete";
+        removeBtn.textContent = "Remove";
+        removeBtn.addEventListener("click", function () {
+          scannerItems = scannerItems.filter((x) => x.id !== item.id);
+          renderList();
+        });
+
+        actions.appendChild(pageInput);
+        actions.appendChild(rescanBtn);
+        actions.appendChild(saveBtn);
+        actions.appendChild(removeBtn);
+
+        head.appendChild(meta);
+        head.appendChild(actions);
+        card.appendChild(head);
+
+        const pathEl = document.createElement("div");
+        pathEl.className = "check-scanner-path";
+        function refreshPathText() {
+          pathEl.textContent =
+            (item.status === "saved" ? "Saved to: " : "Auto-save path: ") +
+            (item.status === "saved" && item.savedPath
+              ? item.savedPath
+              : computePreviewPath(item));
+        }
+        refreshPathText();
+
+        const fields = document.createElement("div");
+        fields.className = "check-scanner-fields";
+
+        fields.appendChild(
+          createField("Fiscal Year", item.fiscalYear, "text", "FY 26/27", function (v) {
+            item.fiscalYear = v;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField("Vendor ID", item.vendorId, "text", "e.g. MONTEBELLO", function (v) {
+            item.vendorId = v;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField("Vendor Name", item.vendorName, "text", "Payee Name", function (v) {
+            item.vendorName = v;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField("Check #(s)", item.checkNumber, "text", "5000008003", function (v) {
+            item.checkNumber = v;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField("Date", item.invoiceDate, "date", "", function (v) {
+            item.invoiceDate = v;
+            const fy = deriveFiscalYearFromIsoDate(v);
+            if (fy && !item.fiscalYear) item.fiscalYear = fy;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField("Invoice ID(s)", item.invoiceId, "text", "273874, ...", function (v) {
+            item.invoiceId = v;
+            refreshPathText();
+          })
+        );
+        fields.appendChild(
+          createField(
+            "Description / Subject",
+            item.subject,
+            "text",
+            "Optional description",
+            function (v) {
+              item.subject = v;
+            },
+            "form-field--wide"
+          )
+        );
+
+        if (item.status === "saved") {
+          const allInputs = fields.querySelectorAll("input");
+          for (let k = 0; k < allInputs.length; k++) allInputs[k].disabled = true;
+        }
+
+        card.appendChild(fields);
+        card.appendChild(pathEl);
+        frag.appendChild(card);
+      }
+      listEl.appendChild(frag);
+    }
+
+    fileInput.addEventListener("change", async function () {
+      const files = Array.from(fileInput.files || []);
+      fileInput.value = "";
+      if (files.length === 0) return;
+
+      const defaultPages =
+        (defaultPagesInput && defaultPagesInput.value.trim()) || "1";
+      const newItems = files.map(function (f) {
+        return {
+          id: nextItemId++,
+          file: f,
+          pageSpec: defaultPages,
+          status: "scanning",
+          statusMsg: "Queued...",
+          fiscalYear: "FY 26/27",
+          vendorId: "",
+          vendorName: "",
+          checkNumber: "",
+          invoiceDate: "",
+          invoiceId: "",
+          subject: "",
+          savedPath: ""
+        };
+      });
+
+      scannerItems = newItems.concat(scannerItems);
+      renderList();
+
+      for (let i = 0; i < newItems.length; i++) {
+        await scanItem(newItems[i], i, newItems.length);
+      }
+      setProgress(
+        "Finished reading " + newItems.length + " file(s).",
+        100,
+        true
+      );
+      setTimeout(function () {
+        setProgress("", 0, false);
+      }, 2200);
+    });
+
+    if (saveAllBtn) {
+      saveAllBtn.addEventListener("click", async function () {
+        saveAllBtn.disabled = true;
+        const targets = scannerItems.filter(
+          (it) => it.status !== "saved" && it.status !== "scanning"
+        );
+        for (let i = 0; i < targets.length; i++) {
+          await saveSingleItem(targets[i]);
+        }
+        updateSaveAllButton();
+      });
+    }
+
+    if (clearBtn) {
+      clearBtn.addEventListener("click", function () {
+        scannerItems = [];
+        setProgress("", 0, false);
+        renderList();
+      });
+    }
+
+    renderList();
+  }
+
   function init() {
     if (typeof document !== "undefined") {
       bindOcrEvents();
+      initCheckScannerUi();
     }
   }
 

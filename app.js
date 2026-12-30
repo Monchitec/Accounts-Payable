@@ -4333,5 +4333,128 @@
     buildXlsxWorkbookBytes: buildXlsxWorkbookBytes
   };
 
+  window.VendorRecordsAPI = {
+    previewCheckArchivePath: function (meta, fileName) {
+      const fy = String((meta && meta.fiscalYear) || "")
+        .trim()
+        .toUpperCase()
+        .replace(/^FY\s*(\d{2}\/\d{2})$/, "FY $1");
+      if (!isCheckArchiveFiscalYear(fy)) {
+        return "invoices/" + (fileName || "check.pdf");
+      }
+      return buildCheckArchiveTarget(
+        {
+          fiscalYear: fy,
+          vendorId: (meta && meta.vendorId) || "",
+          vendorName: (meta && meta.vendorName) || "",
+          checkNumber: (meta && meta.checkNumber) || "",
+          invoiceId: (meta && meta.invoiceId) || "",
+          invoiceDate: (meta && meta.invoiceDate) || ""
+        },
+        fileName || "check.pdf"
+      ).relativePath;
+    },
+
+    saveCheckPacketRecord: async function (fields, file) {
+      const fiscalYear = String((fields && fields.fiscalYear) || "")
+        .trim()
+        .toUpperCase()
+        .replace(/^FY\s*(\d{2}\/\d{2})$/, "FY $1");
+      const box = String((fields && fields.box) || "").trim();
+      const subject = String((fields && fields.subject) || "").trim();
+      const checkNumber = String((fields && fields.checkNumber) || "").trim();
+      const invoiceId = String((fields && fields.invoiceId) || "").trim();
+      const invoiceDate = String((fields && fields.invoiceDate) || "").trim();
+      const vendorId = String((fields && fields.vendorId) || "").trim();
+      const vendorName = String((fields && fields.vendorName) || "").trim();
+
+      if (!fiscalYear || !/^FY \d{2}\/\d{2}$/.test(fiscalYear)) {
+        throw new Error("Fiscal Year must follow FY AA/AA (e.g. FY 26/27).");
+      }
+      if (!vendorId || !vendorName) {
+        throw new Error("Vendor ID and Vendor Name are required.");
+      }
+
+      const isStructuredFy = isCheckArchiveFiscalYear(fiscalYear);
+      const normalizedVendorId = vendorId.toUpperCase();
+
+      if (isStructuredFy && checkNumber) {
+        const incomingChecks = parseCheckNumberList(checkNumber).map((c) => c.toUpperCase());
+        const dup = state.allRecords.find(function (r) {
+          if (r.fiscalYear !== fiscalYear) return false;
+          if (String(r.vendorId || "").trim().toUpperCase() !== normalizedVendorId) return false;
+          const existingChecks = parseCheckNumberList(r.checkNumber).map((c) => c.toUpperCase());
+          return incomingChecks.some((chk) => existingChecks.includes(chk));
+        });
+        if (dup) {
+          throw new Error(
+            'Duplicate Check # "' + checkNumber + '" already exists for ' + vendorId + " in " + fiscalYear + "."
+          );
+        }
+      }
+
+      let invoiceKey = "";
+      let invoiceFileName = "";
+      let invoiceFileType = "";
+      let invoiceFolderPath = "";
+
+      if (file) {
+        invoiceKey = "inv_" + Date.now() + "_" + Math.random().toString(36).slice(2, 8);
+        invoiceFileType = file.type || "";
+        if (isStructuredFy) {
+          const archiveResult = await writeStructuredInvoiceToLinkedFolder(file, {
+            fiscalYear: fiscalYear,
+            vendorId: vendorId,
+            vendorName: vendorName,
+            checkNumber: checkNumber,
+            invoiceId: invoiceId,
+            invoiceDate: invoiceDate
+          });
+          invoiceFileName = archiveResult.fileName;
+          invoiceFolderPath = archiveResult.relativePath;
+          await putStoredFile(invoiceKey, file, invoiceFileName);
+        } else {
+          invoiceFileName = file.name;
+          invoiceFolderPath = state.linkedDirHandle ? "invoices/" + file.name : "";
+          await putStoredFile(invoiceKey, file, invoiceFileName);
+          if (state.linkedDirHandle) {
+            await writeAttachmentToLinkedFolder("invoices", file);
+          }
+        }
+      }
+
+      const nextId =
+        state.allRecords.reduce((max, r) => (r._id > max ? r._id : max), -1) + 1;
+      const newRec = makeRecordObject(
+        {
+          fiscalYear: fiscalYear,
+          box: box,
+          subject: subject,
+          checkNumber: checkNumber,
+          invoiceId: invoiceId,
+          invoiceDate: invoiceDate,
+          vendorId: vendorId,
+          vendorName: vendorName,
+          invoiceKey: invoiceKey,
+          invoiceFileName: invoiceFileName,
+          invoiceFileType: invoiceFileType,
+          invoiceFolderPath: invoiceFolderPath
+        },
+        nextId
+      );
+      state.allRecords.unshift(newRec);
+
+      populateFiscalYearFilter();
+      syncDependentFilters();
+      applyQueryFiltersAndSort(false);
+      persistRecordsToStorage("Check record saved");
+
+      return {
+        record: newRec,
+        savedPath: invoiceFolderPath || invoiceFileName
+      };
+    }
+  };
+
   init();
 })();

@@ -1750,6 +1750,106 @@ mark.search-mark {
   display: none;
 }
 
+.check-scanner-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+}
+
+.check-scanner-list:empty {
+  display: none;
+}
+
+.check-scanner-card {
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-lg);
+  background-color: var(--bg-surface);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.check-scanner-card.is-saved {
+  border-color: #86efac;
+  background-color: #f0fdf4;
+}
+
+.check-scanner-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.check-scanner-file-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-scanner-file-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+
+.check-scanner-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: var(--accent-soft);
+  color: var(--accent);
+}
+
+.check-scanner-badge.is-saved {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.check-scanner-badge.is-warning {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.check-scanner-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-scanner-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+
+.check-scanner-fields .form-field--wide {
+  grid-column: span 2;
+}
+
+@media (max-width: 640px) {
+  .check-scanner-fields .form-field--wide {
+    grid-column: span 1;
+  }
+}
+
+.check-scanner-path {
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  color: var(--text-secondary);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-md);
+  padding: 6px 10px;
+  word-break: break-all;
+}
+
 .invoice-archive-preview {
   margin-top: 6px;
   padding: 6px 10px;

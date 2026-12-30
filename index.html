@@ -502,15 +502,15 @@
     </main>
 
     <!-- ====================================================================
-         MODULE 4: OPTICAL RECOGNITION (EPN & GL SESSION RECONCILIATION)
+         MODULE 4: OPTICAL RECOGNITION (CHECK & INVOICE SCANNER)
          ==================================================================== -->
     <main class="app-main" id="ocrView" hidden>
-      <section class="controls-panel" aria-label="Optical Recognition and PDF Reconciliation">
+      <section class="controls-panel" aria-label="Check and Invoice OCR Scanner">
         <div class="ocr-header-row">
           <div>
-            <h2 class="manage-title">Optical Recognition &amp; Reconciliation</h2>
+            <h2 class="manage-title">Check &amp; Invoice Scanner (OCR)</h2>
             <p class="manage-subtitle">
-              Extract EPN Invoice Numbers and Unposted GL Session Document Numbers locally in your browser using PDF.js + Tesseract.js WebAssembly.
+              Upload Check + Invoice PDF(s). The system reads the check stub locally, auto-fills Vendor, Check #, Date, Invoice ID(s), and Description, and saves the renamed PDF into <code>invoices/FY26-27/VendorID - VendorName/</code>.
             </p>
             <div class="ocr-privacy-pill">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -522,51 +522,32 @@
           </div>
 
           <div class="ocr-header-actions">
-            <label class="ocr-mode-label" for="ocrModeSelect">
-              <span>Engine Mode:</span>
-              <select id="ocrModeSelect" class="ocr-mode-select">
-                <option value="ocr" selected>Pure OCR (Tesseract.js WASM)</option>
-                <option value="hybrid">Hybrid (PDF Text + OCR Fallback)</option>
-              </select>
+            <label class="ocr-mode-label" for="checkScannerDefaultPages">
+              <span>Check page(s):</span>
+              <input
+                type="text"
+                id="checkScannerDefaultPages"
+                class="form-input form-input--mono check-ocr-pages-input"
+                value="1"
+                placeholder="1, 2 or 1-4"
+                title="Default page(s) containing check stub(s). Examples: 1, 1,2, 1-4"
+              />
             </label>
-            <button type="button" class="btn btn-primary" id="ocrRunBtn">Run OCR &amp; Reconcile</button>
-            <button type="button" class="btn" id="ocrRunTestBtn">Run OCR Accuracy Test</button>
-            <button type="button" class="btn" id="ocrClearBtn">Clear All</button>
+            <label for="checkScannerFileInput" class="btn btn-primary" style="cursor:pointer;">
+              Select Check PDF(s)
+            </label>
+            <input type="file" id="checkScannerFileInput" accept=".pdf,application/pdf,image/*" multiple hidden />
+            <button type="button" class="btn btn-primary" id="checkScannerSaveAllBtn" disabled>Save All to Records</button>
+            <button type="button" class="btn" id="checkScannerClearBtn">Clear All</button>
           </div>
         </div>
 
-        <div class="ocr-upload-grid">
-          <div class="ocr-upload-card">
-            <div class="ocr-upload-card-head">
-              <div>
-                <h3 class="ocr-upload-title">1. Electronic Payment Notifications (EPN)</h3>
-                <p class="ocr-upload-hint">Multi-page PDFs with Vendor, Invoice #, Date, Description, Amount.</p>
-              </div>
-              <label for="ocrEpnInput" class="ocr-file-label">Select EPN PDF(s)</label>
-              <input type="file" id="ocrEpnInput" accept=".pdf,application/pdf" multiple hidden />
-            </div>
-            <ul class="ocr-file-list" id="ocrEpnFileList"></ul>
-          </div>
-
-          <div class="ocr-upload-card">
-            <div class="ocr-upload-card-head">
-              <div>
-                <h3 class="ocr-upload-title">2. Unposted GL Session Reports</h3>
-                <p class="ocr-upload-hint">Multi-page Session Reports grouped by Session ID &amp; Document #.</p>
-              </div>
-              <label for="ocrSessionInput" class="ocr-file-label">Select Session PDF(s)</label>
-              <input type="file" id="ocrSessionInput" accept=".pdf,application/pdf" multiple hidden />
-            </div>
-            <ul class="ocr-file-list" id="ocrSessionFileList"></ul>
-          </div>
-        </div>
-
-        <div class="ocr-progress-panel" id="ocrProgressPanel" hidden>
-          <div class="ocr-progress-text" id="ocrProgressText">Ready</div>
+        <div class="ocr-progress-panel" id="checkScannerProgressPanel" hidden>
+          <div class="ocr-progress-text" id="checkScannerProgressText">Ready</div>
           <div class="ocr-progress-track">
             <div
               class="ocr-progress-fill"
-              id="ocrProgressBar"
+              id="checkScannerProgressBar"
               role="progressbar"
               aria-valuemin="0"
               aria-valuemax="100"
@@ -574,149 +555,15 @@
             ></div>
           </div>
         </div>
-
-        <div class="ocr-error-log" id="ocrErrorLog" hidden role="alert"></div>
       </section>
 
-      <section class="ocr-kpi-grid" aria-label="Reconciliation summary">
-        <div class="ocr-kpi-card ocr-kpi-card--matched">
-          <div class="ocr-kpi-value" id="ocrKpiMatched">0</div>
-          <div class="ocr-kpi-label">Matched</div>
-        </div>
-        <div class="ocr-kpi-card ocr-kpi-card--missing">
-          <div class="ocr-kpi-value" id="ocrKpiMissing">0</div>
-          <div class="ocr-kpi-label">Missing</div>
-        </div>
-        <div class="ocr-kpi-card ocr-kpi-card--duplicate">
-          <div class="ocr-kpi-value" id="ocrKpiDuplicate">0</div>
-          <div class="ocr-kpi-label">Duplicate</div>
-        </div>
-        <div class="ocr-kpi-card ocr-kpi-card--review">
-          <div class="ocr-kpi-value" id="ocrKpiReview">0</div>
-          <div class="ocr-kpi-label">Needs Review</div>
-        </div>
-        <div class="ocr-kpi-card">
-          <div class="ocr-kpi-value" id="ocrKpiEpnCount">0</div>
-          <div class="ocr-kpi-label">EPN Invoices</div>
-        </div>
-        <div class="ocr-kpi-card">
-          <div class="ocr-kpi-value" id="ocrKpiSessionCount">0</div>
-          <div class="ocr-kpi-label">Session Docs</div>
-        </div>
-      </section>
-
-      <section class="table-panel" aria-label="OCR extracted records and reconciliation report">
-        <div class="ocr-subtabs" role="tablist">
-          <button type="button" class="ocr-subtab is-active" id="ocrTabReconcile" role="tab">Reconciliation Report</button>
-          <button type="button" class="ocr-subtab" id="ocrTabEpn" role="tab">EPN Invoices</button>
-          <button type="button" class="ocr-subtab" id="ocrTabSessions" role="tab">Session Reports</button>
-          <button type="button" class="ocr-subtab" id="ocrTabTest" role="tab">OCR Accuracy Test</button>
-        </div>
-
-        <div id="ocrPanelReconcile">
-          <div class="ocr-toolbar">
-            <div class="ocr-filter-chips" role="group" aria-label="Reconciliation status filters">
-              <button type="button" class="ocr-filter-chip is-active" data-filter="ALL">All</button>
-              <button type="button" class="ocr-filter-chip" data-filter="MATCHED">Matched</button>
-              <button type="button" class="ocr-filter-chip" data-filter="MISSING">Missing</button>
-              <button type="button" class="ocr-filter-chip" data-filter="DUPLICATE">Duplicate</button>
-              <button type="button" class="ocr-filter-chip" data-filter="REVIEW">Review</button>
-            </div>
-            <div class="ocr-toolbar-right">
-              <input
-                type="text"
-                id="ocrResultSearchInput"
-                class="ocr-search-inline"
-                placeholder="Search invoice, doc #, vendor, file..."
-                autocomplete="off"
-                spellcheck="false"
-              />
-              <button type="button" class="btn" id="ocrExportCsvBtn">Export CSV / Excel</button>
-              <button type="button" class="btn" id="ocrExportJsonBtn">Export JSON</button>
-            </div>
-          </div>
-
-          <div class="table-scroll">
-            <table class="records-table">
-              <thead>
-                <tr>
-                  <th>Status</th>
-                  <th>Confidence</th>
-                  <th>EPN Invoice #</th>
-                  <th>Session Doc #</th>
-                  <th>Vendor</th>
-                  <th>EPN Source</th>
-                  <th>Session Source</th>
-                  <th>Amount</th>
-                  <th>Notes</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="ocrReconcileTbody"></tbody>
-            </table>
-            <div class="empty-state" id="ocrReconcileEmpty">
-              <h2 class="empty-title">No reconciliation results yet.</h2>
-              <p class="empty-message">
-                Upload EPN and Session Report PDFs above and click <strong>Run OCR &amp; Reconcile</strong>, or run the built-in <strong>OCR Accuracy Test</strong>.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div id="ocrPanelEpn" hidden>
-          <div class="table-scroll">
-            <table class="records-table">
-              <thead>
-                <tr>
-                  <th>Vendor Name</th>
-                  <th>Invoice #</th>
-                  <th>Date</th>
-                  <th>Description</th>
-                  <th>Amount</th>
-                  <th>Confidence</th>
-                  <th>Source</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="ocrEpnTbody"></tbody>
-            </table>
-            <div class="empty-state" id="ocrEpnEmpty">
-              <h2 class="empty-title">No EPN invoices extracted yet.</h2>
-              <p class="empty-message">Upload EPN PDFs and click <strong>Run OCR &amp; Reconcile</strong>.</p>
-            </div>
-          </div>
-        </div>
-
-        <div id="ocrPanelSessions" hidden>
-          <div class="table-scroll">
-            <table class="records-table">
-              <thead>
-                <tr>
-                  <th>Session ID</th>
-                  <th>Posting Date</th>
-                  <th>Vendor</th>
-                  <th>Document #</th>
-                  <th>Description</th>
-                  <th>Debit</th>
-                  <th>Credit</th>
-                  <th>Confidence</th>
-                  <th>Source</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody id="ocrSessionTbody"></tbody>
-            </table>
-            <div class="empty-state" id="ocrSessionEmpty">
-              <h2 class="empty-title">No Session Report document numbers extracted yet.</h2>
-              <p class="empty-message">Upload Session Report PDFs and click <strong>Run OCR &amp; Reconcile</strong>.</p>
-            </div>
-          </div>
-        </div>
-
-        <div id="ocrPanelTest" hidden>
-          <div id="ocrTestReportContainer">
-            Click "Run OCR Accuracy Test" above to execute real Tesseract.js OCR on sample EPN and Session documents.
-          </div>
+      <section class="table-panel" aria-label="Scanned Check Packets">
+        <div id="checkScannerList" class="check-scanner-list"></div>
+        <div class="empty-state" id="checkScannerEmpty">
+          <h2 class="empty-title">No check PDFs loaded yet.</h2>
+          <p class="empty-message">
+            Click <strong>Select Check PDF(s)</strong> above to scan one or more Check + Invoice PDFs. Each check stub will be read automatically so you can review and save it in 1 click.
+          </p>
         </div>
       </section>
     </main>
