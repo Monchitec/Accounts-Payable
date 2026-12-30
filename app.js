@@ -4334,6 +4334,32 @@
   };
 
   window.VendorRecordsAPI = {
+    lookupVendorIdByName: function (vendorName) {
+      const target = String(vendorName || "")
+        .toUpperCase()
+        .replace(/[^A-Z0-9]+/g, " ")
+        .trim();
+      if (!target) return "";
+      const exact = state.allRecords.find(function (r) {
+        if (!r.vendorId || !r.vendorName) return false;
+        const cand = String(r.vendorName)
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, " ")
+          .trim();
+        return cand === target;
+      });
+      if (exact) return exact.vendorId;
+      const partial = state.allRecords.find(function (r) {
+        if (!r.vendorId || !r.vendorName) return false;
+        const cand = String(r.vendorName)
+          .toUpperCase()
+          .replace(/[^A-Z0-9]+/g, " ")
+          .trim();
+        return cand.length >= 4 && (cand.includes(target) || target.includes(cand));
+      });
+      return partial ? partial.vendorId : "";
+    },
+
     previewCheckArchivePath: function (meta, fileName) {
       const fy = String((meta && meta.fiscalYear) || "")
         .trim()

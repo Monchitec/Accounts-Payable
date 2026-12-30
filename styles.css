@@ -1850,6 +1850,25 @@ mark.search-mark {
   word-break: break-all;
 }
 
+.check-scanner-raw {
+  margin: 0;
+  padding: 10px 12px;
+  max-height: 220px;
+  overflow: auto;
+  border-radius: var(--radius-md);
+  background-color: #0f172a;
+  color: #e2e8f0;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.check-scanner-raw[hidden] {
+  display: none;
+}
+
 .invoice-archive-preview {
   margin-top: 6px;
   padding: 6px 10px;

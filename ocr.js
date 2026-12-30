@@ -180,6 +180,35 @@
     return copy;
   }
 
+  function preprocessCheckCanvasForOcr(sourceCanvas) {
+    // Gentle grayscale without aggressive contrast clipping so thin digits (3 vs 8, 6 vs 8) stay distinct
+    const w = sourceCanvas.width;
+    const h = sourceCanvas.height;
+    const copy = document.createElement("canvas");
+    copy.width = w;
+    copy.height = h;
+    const ctx = copy.getContext("2d", { willReadFrequently: true });
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(sourceCanvas, 0, 0);
+
+    const imgData = ctx.getImageData(0, 0, w, h);
+    const data = imgData.data;
+
+    for (let i = 0; i < data.length; i += 4) {
+      const lum = Math.round(
+        0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
+      );
+      data[i] = lum;
+      data[i + 1] = lum;
+      data[i + 2] = lum;
+      data[i + 3] = 255;
+    }
+
+    ctx.putImageData(imgData, 0, 0);
+    return copy;
+  }
+
   function loadImageBlobToCanvas(blob) {
     return new Promise(function (resolve, reject) {
       const url = URL.createObjectURL(blob);
@@ -3028,7 +3057,7 @@
       // Vendor ID (tolerant of OCR misreads like "Vendor 1D", "Vendor lD", "Vend0r ID", "Vender ID")
       if (!vendorId) {
         const vidMatch = line.match(
-          /\bV[ae]nd[o0e]r\s*[Il1\|!][D0Oo]\b[\s:\-\|\.]*(.+)$/i
+          /\bV[ae]nd[o0e]r\s*[Il1\|!][D0Oo]\b[\s:\-\|\.]*(.*)$/i
         );
         if (vidMatch) {
           let candidate = vidMatch[1].trim();
@@ -3040,6 +3069,16 @@
             .replace(/^[\|\-_:\.\s]+/, "")
             .replace(/[\|\-_:\.\s]+$/, "")
             .trim();
+          if (!candidate && i + 1 < headerEnd) {
+            const nextCand = lines[i + 1]
+              .replace(/\bAccount\s*#.*$/i, "")
+              .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b.*$/, "")
+              .replace(/\s+\d{5,12}\s*$/, "")
+              .trim();
+            if (nextCand && !/^(?:Invoice|Account|Description|Amount|Payee)$/i.test(nextCand)) {
+              candidate = nextCand.split(/\s+/)[0];
+            }
+          }
           if (candidate) vendorId = candidate;
         }
       }
@@ -3266,6 +3305,7 @@
 
     let bestParsed = null;
     let bestScore = -1;
+    let bestRawText = "";
 
     for (let i = 0; i < angles.length; i++) {
       const deg = angles[i];
@@ -3287,14 +3327,17 @@
       if (score > bestScore) {
         bestScore = score;
         bestParsed = parsed;
+        bestRawText = rawText;
       }
-      // Stop early once we have a strong check stub match
-      if (score >= 5) {
+      // Only stop early when we captured nearly all stub fields (Vendor ID + Name + Check # + Date/Invoice)
+      if (score >= 8) {
         break;
       }
     }
 
-    return bestParsed || parseCheckStubLines([]);
+    const finalParsed = bestParsed || parseCheckStubLines([]);
+    finalParsed.rawText = bestRawText;
+    return finalParsed;
   }
 
   async function extractCheckStubFromFile(file, pageSpec, onProgress) {
@@ -3341,12 +3384,13 @@
         let parsed = null;
         if (hasUsefulText) {
           parsed = parseCheckStubLines(lines);
+          parsed.rawText = lines.join("\n");
         }
 
         if (!parsed || scoreCheckStubResult(parsed) < 3) {
           usedOcr = true;
           notify("Rendering page " + pageNum + " for local OCR...");
-          const viewport = page.getViewport({ scale: 2.8 });
+          const viewport = page.getViewport({ scale: 2.4 });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
@@ -3355,7 +3399,7 @@
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           await page.render({ canvasContext: ctx, viewport: viewport }).promise;
 
-          const processed = preprocessCanvasForOcr(canvas);
+          const processed = preprocessCheckCanvasForOcr(canvas);
           const worker = await getOrCreateOcrWorker(function (p) {
             if (p && p.status) {
               notify("OCR (page " + pageNum + "): " + p.status + "...");
@@ -3376,7 +3420,7 @@
       usedOcr = true;
       notify("Running local OCR on check image...");
       const canvas = await loadImageBlobToCanvas(file);
-      const processed = preprocessCanvasForOcr(canvas);
+      const processed = preprocessCheckCanvasForOcr(canvas);
       const worker = await getOrCreateOcrWorker(function (p) {
         if (p && p.status) {
           notify("OCR: " + p.status + "...");
@@ -3393,6 +3437,9 @@
     }
 
     const merged = mergeCheckStubResults(pageResults);
+    const rawText = pageResults
+      .map((r) => "--- Page " + (r.pageNumber || 1) + " ---\n" + (r.rawText || ""))
+      .join("\n\n");
     return {
       vendorId: merged.vendorId,
       vendorName: merged.vendorName,
@@ -3406,6 +3453,7 @@
       pagesScanned: pagesScanned,
       totalPages: totalPages,
       method: usedOcr ? "OCR" : "PDF Text",
+      rawText: rawText,
       pageResults: pageResults
     };
   }
@@ -3495,8 +3543,16 @@
         );
 
         item.fiscalYear = res.fiscalYear || item.fiscalYear || "FY 26/27";
-        item.vendorId = res.vendorId || "";
         item.vendorName = res.vendorName || "";
+        item.vendorId = res.vendorId || "";
+        if (
+          !item.vendorId &&
+          item.vendorName &&
+          window.VendorRecordsAPI &&
+          typeof window.VendorRecordsAPI.lookupVendorIdByName === "function"
+        ) {
+          item.vendorId = window.VendorRecordsAPI.lookupVendorIdByName(item.vendorName) || "";
+        }
         item.checkNumber = res.checkNumber || "";
         item.invoiceDate = res.invoiceDate || "";
         item.invoiceId = res.invoiceId || "";
@@ -3504,6 +3560,7 @@
         item.method = res.method || "OCR";
         item.totalPages = res.totalPages || 1;
         item.pagesScanned = res.pagesScanned || [1];
+        item.rawText = res.rawText || "";
 
         const detectedAny = Boolean(
           item.vendorId || item.vendorName || item.checkNumber || item.invoiceId
@@ -3647,6 +3704,12 @@
           saveSingleItem(item);
         });
 
+        const rawToggleBtn = document.createElement("button");
+        rawToggleBtn.type = "button";
+        rawToggleBtn.className = "row-action-btn";
+        rawToggleBtn.textContent = "OCR text";
+        rawToggleBtn.hidden = !item.rawText;
+
         const removeBtn = document.createElement("button");
         removeBtn.type = "button";
         removeBtn.className = "row-action-btn row-action-btn--delete";
@@ -3658,6 +3721,7 @@
 
         actions.appendChild(pageInput);
         actions.appendChild(rescanBtn);
+        actions.appendChild(rawToggleBtn);
         actions.appendChild(saveBtn);
         actions.appendChild(removeBtn);
 
@@ -3679,12 +3743,13 @@
         const fields = document.createElement("div");
         fields.className = "check-scanner-fields";
 
-        fields.appendChild(
-          createField("Fiscal Year", item.fiscalYear, "text", "FY 26/27", function (v) {
-            item.fiscalYear = v;
-            refreshPathText();
-          })
-        );
+        const fyWrap = createField("Fiscal Year", item.fiscalYear, "text", "FY 26/27", function (v) {
+          item.fiscalYear = v;
+          refreshPathText();
+        });
+        const fyInput = fyWrap.querySelector("input");
+        fields.appendChild(fyWrap);
+
         fields.appendChild(
           createField("Vendor ID", item.vendorId, "text", "e.g. MONTEBELLO", function (v) {
             item.vendorId = v;
@@ -3707,7 +3772,10 @@
           createField("Date", item.invoiceDate, "date", "", function (v) {
             item.invoiceDate = v;
             const fy = deriveFiscalYearFromIsoDate(v);
-            if (fy && !item.fiscalYear) item.fiscalYear = fy;
+            if (fy) {
+              item.fiscalYear = fy;
+              if (fyInput) fyInput.value = fy;
+            }
             refreshPathText();
           })
         );
@@ -3730,6 +3798,14 @@
           )
         );
 
+        const rawPre = document.createElement("pre");
+        rawPre.className = "check-scanner-raw";
+        rawPre.hidden = true;
+        rawPre.textContent = item.rawText || "";
+        rawToggleBtn.addEventListener("click", function () {
+          rawPre.hidden = !rawPre.hidden;
+        });
+
         if (item.status === "saved") {
           const allInputs = fields.querySelectorAll("input");
           for (let k = 0; k < allInputs.length; k++) allInputs[k].disabled = true;
@@ -3737,6 +3813,7 @@
 
         card.appendChild(fields);
         card.appendChild(pathEl);
+        card.appendChild(rawPre);
         frag.appendChild(card);
       }
       listEl.appendChild(frag);
