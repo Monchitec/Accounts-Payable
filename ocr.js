@@ -2960,7 +2960,13 @@
 
   function parseCheckStubLines(rawLines) {
     const lines = (Array.isArray(rawLines) ? rawLines : [])
-      .map((l) => String(l || "").replace(/\s+/g, " ").trim())
+      .map((l) =>
+        String(l || "")
+          .replace(/^[\|\[\]\{\}]+/, "")
+          .replace(/[\|\[\]\{\}]+$/, "")
+          .replace(/\s+/g, " ")
+          .trim()
+      )
       .filter(Boolean);
 
     let vendorName = "";
@@ -3191,6 +3197,80 @@
     };
   }
 
+  function rotateCanvas(sourceCanvas, degrees) {
+    const deg = ((degrees % 360) + 360) % 360;
+    if (deg === 0) return sourceCanvas;
+
+    const sw = sourceCanvas.width;
+    const sh = sourceCanvas.height;
+    const rotated = document.createElement("canvas");
+    if (deg === 90 || deg === 270) {
+      rotated.width = sh;
+      rotated.height = sw;
+    } else {
+      rotated.width = sw;
+      rotated.height = sh;
+    }
+
+    const ctx = rotated.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, rotated.width, rotated.height);
+    ctx.translate(rotated.width / 2, rotated.height / 2);
+    ctx.rotate((deg * Math.PI) / 180);
+    ctx.drawImage(sourceCanvas, -sw / 2, -sh / 2);
+    return rotated;
+  }
+
+  function scoreCheckStubResult(parsed) {
+    if (!parsed) return 0;
+    let score = 0;
+    if (parsed.vendorName) score += 2;
+    if (parsed.vendorId) score += 2;
+    if (parsed.checkNumber) score += 2;
+    if (parsed.invoiceDate) score += 1;
+    if (parsed.invoices && parsed.invoices.length > 0) score += 2;
+    if (parsed.descriptions && parsed.descriptions.length > 0) score += 1;
+    return score;
+  }
+
+  async function recognizeCheckStubWithAutoRotation(processedCanvas, worker, pageLabel, notify) {
+    // Landscape scans from office copiers (e.g. Konica Minolta SKM) often place the check stub sideways (270 deg)
+    const isLandscape = processedCanvas.width > processedCanvas.height;
+    const angles = isLandscape ? [270, 0, 90, 180] : [0, 270, 90, 180];
+
+    let bestParsed = null;
+    let bestScore = -1;
+
+    for (let i = 0; i < angles.length; i++) {
+      const deg = angles[i];
+      notify(
+        "Running local OCR on " +
+          pageLabel +
+          (deg === 0 ? "..." : " (auto-rotating " + deg + "°)...")
+      );
+      const targetCanvas = rotateCanvas(processedCanvas, deg);
+      const res = await worker.recognize(targetCanvas);
+      const rawText = (res && res.data && res.data.text) || "";
+      const lines = rawText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const parsed = parseCheckStubLines(lines);
+      const score = scoreCheckStubResult(parsed);
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestParsed = parsed;
+      }
+      // Stop early once we have a strong check stub match
+      if (score >= 5) {
+        break;
+      }
+    }
+
+    return bestParsed || parseCheckStubLines([]);
+  }
+
   async function extractCheckStubFromFile(file, pageSpec, onProgress) {
     if (!file) throw new Error("No file selected.");
     const notify = typeof onProgress === "function" ? onProgress : function () {};
@@ -3232,9 +3312,14 @@
             /\bInvoice\b/i.test(joined) ||
             /\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}/.test(joined));
 
-        if (!hasUsefulText) {
+        let parsed = null;
+        if (hasUsefulText) {
+          parsed = parseCheckStubLines(lines);
+        }
+
+        if (!parsed || scoreCheckStubResult(parsed) < 3) {
           usedOcr = true;
-          notify("Running local OCR on page " + pageNum + "...");
+          notify("Rendering page " + pageNum + " for local OCR...");
           const viewport = page.getViewport({ scale: 2.4 });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);
@@ -3250,15 +3335,14 @@
               notify("OCR (page " + pageNum + "): " + p.status + "...");
             }
           });
-          const res = await worker.recognize(processed);
-          const rawText = (res && res.data && res.data.text) || "";
-          lines = rawText
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean);
+          parsed = await recognizeCheckStubWithAutoRotation(
+            processed,
+            worker,
+            "page " + pageNum,
+            notify
+          );
         }
 
-        const parsed = parseCheckStubLines(lines);
         parsed.pageNumber = pageNum;
         pageResults.push(parsed);
       }
@@ -3272,13 +3356,12 @@
           notify("OCR: " + p.status + "...");
         }
       });
-      const res = await worker.recognize(processed);
-      const rawText = (res && res.data && res.data.text) || "";
-      const lines = rawText
-        .split(/\r?\n/)
-        .map((l) => l.trim())
-        .filter(Boolean);
-      const parsed = parseCheckStubLines(lines);
+      const parsed = await recognizeCheckStubWithAutoRotation(
+        processed,
+        worker,
+        "image",
+        notify
+      );
       parsed.pageNumber = 1;
       pageResults.push(parsed);
     }
