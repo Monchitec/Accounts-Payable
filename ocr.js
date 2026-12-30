@@ -3025,16 +3025,23 @@
         vendorName = candidate;
       }
 
-      // Vendor ID
-      const vidMatch = line.match(/\bVendor\s*I[D0]\b[:\s]+(.+)$/i);
-      if (vidMatch && !vendorId) {
-        let candidate = vidMatch[1].trim();
-        candidate = candidate
-          .replace(/\bAccount\s*#.*$/i, "")
-          .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b.*$/, "")
-          .replace(/\s+\d{5,12}\s*$/, "")
-          .trim();
-        vendorId = candidate;
+      // Vendor ID (tolerant of OCR misreads like "Vendor 1D", "Vendor lD", "Vend0r ID", "Vender ID")
+      if (!vendorId) {
+        const vidMatch = line.match(
+          /\bV[ae]nd[o0e]r\s*[Il1\|!][D0Oo]\b[\s:\-\|\.]*(.+)$/i
+        );
+        if (vidMatch) {
+          let candidate = vidMatch[1].trim();
+          candidate = candidate
+            .replace(/\bAccount\s*#.*$/i, "")
+            .replace(/\bAcc[o0]unt\b.*$/i, "")
+            .replace(/\b\d{1,2}[\/\-]\d{1,2}[\/\-]\d{2,4}\b.*$/, "")
+            .replace(/\s+\d{5,12}\s*$/, "")
+            .replace(/^[\|\-_:\.\s]+/, "")
+            .replace(/[\|\-_:\.\s]+$/, "")
+            .trim();
+          if (candidate) vendorId = candidate;
+        }
       }
 
       // Explicit Check # label
@@ -3044,6 +3051,25 @@
         );
         if (explicitChk && /\d{4,}/.test(explicitChk[1])) {
           checkNumber = explicitChk[1];
+        }
+      }
+    }
+
+    // Fallback Vendor ID: handle garbled label on the line immediately after Payee (e.g. "dor lD MONTEBELLO Account #:")
+    if (!vendorId && vendorName) {
+      for (let i = 0; i < headerEnd - 1; i++) {
+        if (!/\bPayee\b/i.test(lines[i])) continue;
+        const nextLine = lines[i + 1];
+        if (!nextLine || /\bInvoice\b/i.test(nextLine)) break;
+        const afterLabel = nextLine.match(
+          /(?:[Il1\|!][D0Oo]|[A-Za-z]*d[o0e]r\s*[Il1\|!][D0Oo]|:\s*)[\s:\-\|\.]*([A-Z0-9][A-Z0-9&\-_]{2,29})\b/i
+        );
+        if (afterLabel) {
+          const cand = afterLabel[1].trim();
+          if (!/^(?:Account|Acc|Invoice|Date|Payee|Check|Total|Amount)$/i.test(cand)) {
+            vendorId = cand;
+            break;
+          }
         }
       }
     }
@@ -3320,7 +3346,7 @@
         if (!parsed || scoreCheckStubResult(parsed) < 3) {
           usedOcr = true;
           notify("Rendering page " + pageNum + " for local OCR...");
-          const viewport = page.getViewport({ scale: 2.4 });
+          const viewport = page.getViewport({ scale: 2.8 });
           const canvas = document.createElement("canvas");
           canvas.width = Math.ceil(viewport.width);
           canvas.height = Math.ceil(viewport.height);
