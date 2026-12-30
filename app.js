@@ -1286,23 +1286,42 @@
       appendHighlightedText(tdYear, rec.fiscalYear, tokens);
       tr.appendChild(tdYear);
 
-      const tdBox = document.createElement("td");
-      if (rec.box) {
-        const badge = document.createElement("span");
-        badge.className = "box-badge";
-        badge.title = "Physical storage location: " + rec.box;
-        badge.appendChild(createBoxIconSvg());
-        const badgeText = document.createElement("span");
-        appendHighlightedText(badgeText, rec.box, tokens);
-        badge.appendChild(badgeText);
-        tdBox.appendChild(badge);
+      const tdInvDate = document.createElement("td");
+      tdInvDate.className = "cell-invoice-date";
+      if (rec.invoiceDate) {
+        appendHighlightedText(tdInvDate, rec.invoiceDate, tokens);
       } else {
-        const none = document.createElement("span");
-        none.className = "box-none";
-        none.textContent = "—";
-        tdBox.appendChild(none);
+        const dash = document.createElement("span");
+        dash.className = "box-none";
+        dash.textContent = "—";
+        tdInvDate.appendChild(dash);
       }
-      tr.appendChild(tdBox);
+      tr.appendChild(tdInvDate);
+
+      const tdVendorId = document.createElement("td");
+      const idSpan = document.createElement("span");
+      idSpan.className = "vendor-id-code";
+      appendHighlightedText(idSpan, rec.vendorId, tokens);
+      tdVendorId.appendChild(idSpan);
+      tr.appendChild(tdVendorId);
+
+      const tdVendorName = document.createElement("td");
+      tdVendorName.className = "cell-vendor-name";
+      appendHighlightedText(tdVendorName, rec.vendorName, tokens);
+      tr.appendChild(tdVendorName);
+
+      const tdInvId = document.createElement("td");
+      tdInvId.className = "cell-invoice-id";
+      if (rec.invoiceId) {
+        tdInvId.title = rec.invoiceId;
+        appendHighlightedText(tdInvId, rec.invoiceId, tokens);
+      } else {
+        const dash = document.createElement("span");
+        dash.className = "box-none";
+        dash.textContent = "—";
+        tdInvId.appendChild(dash);
+      }
+      tr.appendChild(tdInvId);
 
       const tdSubject = document.createElement("td");
       tdSubject.className = "cell-subject";
@@ -1328,42 +1347,23 @@
       }
       tr.appendChild(tdCheckNum);
 
-      const tdInvId = document.createElement("td");
-      tdInvId.className = "cell-invoice-id";
-      if (rec.invoiceId) {
-        tdInvId.title = rec.invoiceId;
-        appendHighlightedText(tdInvId, rec.invoiceId, tokens);
+      const tdBox = document.createElement("td");
+      if (rec.box) {
+        const badge = document.createElement("span");
+        badge.className = "box-badge";
+        badge.title = "Physical storage location: " + rec.box;
+        badge.appendChild(createBoxIconSvg());
+        const badgeText = document.createElement("span");
+        appendHighlightedText(badgeText, rec.box, tokens);
+        badge.appendChild(badgeText);
+        tdBox.appendChild(badge);
       } else {
-        const dash = document.createElement("span");
-        dash.className = "box-none";
-        dash.textContent = "—";
-        tdInvId.appendChild(dash);
+        const none = document.createElement("span");
+        none.className = "box-none";
+        none.textContent = "—";
+        tdBox.appendChild(none);
       }
-      tr.appendChild(tdInvId);
-
-      const tdInvDate = document.createElement("td");
-      tdInvDate.className = "cell-invoice-date";
-      if (rec.invoiceDate) {
-        appendHighlightedText(tdInvDate, rec.invoiceDate, tokens);
-      } else {
-        const dash = document.createElement("span");
-        dash.className = "box-none";
-        dash.textContent = "—";
-        tdInvDate.appendChild(dash);
-      }
-      tr.appendChild(tdInvDate);
-
-      const tdVendorId = document.createElement("td");
-      const idSpan = document.createElement("span");
-      idSpan.className = "vendor-id-code";
-      appendHighlightedText(idSpan, rec.vendorId, tokens);
-      tdVendorId.appendChild(idSpan);
-      tr.appendChild(tdVendorId);
-
-      const tdVendorName = document.createElement("td");
-      tdVendorName.className = "cell-vendor-name";
-      appendHighlightedText(tdVendorName, rec.vendorName, tokens);
-      tr.appendChild(tdVendorName);
+      tr.appendChild(tdBox);
 
       const tdInvoiceView = document.createElement("td");
       tdInvoiceView.className = "cell-invoice-view";
@@ -3353,15 +3353,15 @@
   function buildWorksheetXml(rows, isFirstSheet) {
     const headers = [
       "Fiscal Year",
-      "BOX",
-      "Subject",
-      "Check #",
-      "Invoice ID",
       "Date",
       "Vendor ID",
-      "Vendor Name"
+      "Vendor Name",
+      "Invoice",
+      "Subject",
+      "Check #",
+      "BOX"
     ];
-    const widths = [14, 14, 22, 16, 22, 14, 20, 42];
+    const widths = [14, 14, 20, 42, 22, 28, 18, 14];
     const parts = [
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>',
       '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">',
@@ -3408,13 +3408,13 @@
       const rowNum = i + 2;
       const vals = [
         r.fiscalYear,
-        r.box,
-        r.subject,
-        r.checkNumber,
-        r.invoiceId,
         r.invoiceDate,
         r.vendorId,
-        r.vendorName
+        r.vendorName,
+        r.invoiceId,
+        r.subject,
+        r.checkNumber,
+        r.box
       ];
       parts.push('<row r="' + rowNum + '">');
       for (let c = 0; c < vals.length; c++) {
