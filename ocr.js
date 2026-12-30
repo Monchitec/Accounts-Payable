@@ -2945,17 +2945,17 @@
   }
 
   function cleanStubMoneySuffix(text) {
-    // Strip trailing currency/discount columns like "$0.00 $148.80" or "0.00 148.80"
+    // Strip trailing currency/discount columns like "$0.00 $148.80" or "| $0.00 | $148.80"
     let s = String(text || "").trim();
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < 4; i++) {
       const next = s.replace(
-        /\s+[\(\-]?\s*\$?\s*\d{1,3}(?:,\d{3})*\.\d{2}\)?\s*$/,
+        /[\s\|]+[\(\-]?\s*\$?\s*\d{1,3}(?:,\d{3})*\.\d{2}\)?[\s\|]*$/,
         ""
       );
       if (next === s) break;
       s = next.trim();
     }
-    return s;
+    return s.replace(/^\|+\s*/, "").replace(/\s*\|+$/, "").trim();
   }
 
   function parseCheckStubLines(rawLines) {
