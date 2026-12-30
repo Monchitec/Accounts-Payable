@@ -194,19 +194,162 @@
 
     const imgData = ctx.getImageData(0, 0, w, h);
     const data = imgData.data;
+    const lumBuf = new Uint8Array(w * h);
 
-    for (let i = 0; i < data.length; i += 4) {
+    for (let i = 0, p = 0; i < data.length; i += 4, p++) {
       const lum = Math.round(
         0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2]
       );
+      lumBuf[p] = lum;
       data[i] = lum;
       data[i + 1] = lum;
       data[i + 2] = lum;
       data[i + 3] = 255;
     }
 
+    // Remove long solid horizontal and vertical table border lines while preserving intersecting letters
+    const darkThresh = 175;
+    const eraseMask = new Uint8Array(w * h);
+    const minHRun = Math.max(80, Math.floor(w * 0.08));
+    const minVRun = Math.max(60, Math.floor(h * 0.04));
+    const maxGap = 2;
+
+    // 1. Horizontal runs (table top/bottom borders)
+    for (let y = 0; y < h; y++) {
+      const rowOff = y * w;
+      let runStart = -1;
+      let lastDark = -1;
+      for (let x = 0; x <= w; x++) {
+        const isDark = x < w && lumBuf[rowOff + x] < darkThresh;
+        if (isDark) {
+          if (runStart === -1) runStart = x;
+          lastDark = x;
+        } else if (runStart !== -1 && (x === w || x - lastDark > maxGap)) {
+          if (lastDark - runStart + 1 >= minHRun) {
+            for (let rx = runStart; rx <= lastDark; rx++) {
+              const hasAbove = y - 4 >= 0 && lumBuf[(y - 4) * w + rx] < darkThresh;
+              const hasBelow = y + 4 < h && lumBuf[(y + 4) * w + rx] < darkThresh;
+              if (!(hasAbove && hasBelow)) {
+                eraseMask[rowOff + rx] = 1;
+                if (y > 0 && lumBuf[(y - 1) * w + rx] >= darkThresh && lumBuf[(y - 1) * w + rx] < 235) {
+                  eraseMask[(y - 1) * w + rx] = 1;
+                }
+                if (y + 1 < h && lumBuf[(y + 1) * w + rx] >= darkThresh && lumBuf[(y + 1) * w + rx] < 235) {
+                  eraseMask[(y + 1) * w + rx] = 1;
+                }
+              }
+            }
+          }
+          runStart = -1;
+          lastDark = -1;
+        }
+      }
+    }
+
+    // 2. Vertical runs (table column dividers & borders on rotated scans)
+    for (let x = 0; x < w; x++) {
+      let runStart = -1;
+      let lastDark = -1;
+      for (let y = 0; y <= h; y++) {
+        const isDark = y < h && lumBuf[y * w + x] < darkThresh;
+        if (isDark) {
+          if (runStart === -1) runStart = y;
+          lastDark = y;
+        } else if (runStart !== -1 && (y === h || y - lastDark > maxGap)) {
+          if (lastDark - runStart + 1 >= minVRun) {
+            for (let ry = runStart; ry <= lastDark; ry++) {
+              const hasLeft = x - 4 >= 0 && lumBuf[ry * w + (x - 4)] < darkThresh;
+              const hasRight = x + 4 < w && lumBuf[ry * w + (x + 4)] < darkThresh;
+              if (!(hasLeft && hasRight)) {
+                eraseMask[ry * w + x] = 1;
+                if (x > 0 && lumBuf[ry * w + (x - 1)] >= darkThresh && lumBuf[ry * w + (x - 1)] < 235) {
+                  eraseMask[ry * w + (x - 1)] = 1;
+                }
+                if (x + 1 < w && lumBuf[ry * w + (x + 1)] >= darkThresh && lumBuf[ry * w + (x + 1)] < 235) {
+                  eraseMask[ry * w + (x + 1)] = 1;
+                }
+              }
+            }
+          }
+          runStart = -1;
+          lastDark = -1;
+        }
+      }
+    }
+
+    // Apply erasure to white
+    for (let p = 0; p < lumBuf.length; p++) {
+      if (eraseMask[p]) {
+        const i = p * 4;
+        data[i] = 255;
+        data[i + 1] = 255;
+        data[i + 2] = 255;
+      }
+    }
+
     ctx.putImageData(imgData, 0, 0);
     return copy;
+  }
+
+  function cropNonEmptyStubArea(sourceCanvas) {
+    const w = sourceCanvas.width;
+    const h = sourceCanvas.height;
+    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+    const data = ctx.getImageData(0, 0, w, h).data;
+
+    // Sample on a 4px grid to quickly locate rows/cols with real ink (ignoring isolated dust)
+    const step = 4;
+    let minX = w, minY = h, maxX = 0, maxY = 0;
+    const rowCounts = new Uint16Array(Math.ceil(h / step));
+    const colCounts = new Uint16Array(Math.ceil(w / step));
+
+    for (let y = 0; y < h; y += step) {
+      const rIdx = (y / step) | 0;
+      for (let x = 0; x < w; x += step) {
+        const idx = (y * w + x) * 4;
+        if (data[idx] < 185) {
+          rowCounts[rIdx]++;
+          colCounts[(x / step) | 0]++;
+        }
+      }
+    }
+
+    for (let r = 0; r < rowCounts.length; r++) {
+      if (rowCounts[r] >= 3) {
+        const y = r * step;
+        if (y < minY) minY = y;
+        if (y > maxY) maxY = y;
+      }
+    }
+    for (let c = 0; c < colCounts.length; c++) {
+      if (colCounts[c] >= 3) {
+        const x = c * step;
+        if (x < minX) minX = x;
+        if (x > maxX) maxX = x;
+      }
+    }
+
+    if (maxX <= minX + 40 || maxY <= minY + 40) return sourceCanvas;
+
+    const pad = 40;
+    const sx = Math.max(0, minX - pad);
+    const sy = Math.max(0, minY - pad);
+    const ex = Math.min(w, maxX + pad);
+    const ey = Math.min(h, maxY + pad);
+    const cw = ex - sx;
+    const ch = ey - sy;
+
+    // Only crop if it meaningfully trims empty margins (>15% area saved)
+    if (cw * ch > w * h * 0.85) return sourceCanvas;
+
+    const cropped = document.createElement("canvas");
+    cropped.width = cw;
+    cropped.height = ch;
+    const cctx = cropped.getContext("2d");
+    cctx.fillStyle = "#ffffff";
+    cctx.fillRect(0, 0, cw, ch);
+    cctx.drawImage(sourceCanvas, sx, sy, cw, ch, 0, 0, cw, ch);
+    return cropped;
   }
 
   function loadImageBlobToCanvas(blob) {
@@ -3006,14 +3149,17 @@
     const invoices = [];
     const descriptions = [];
 
-    // Locate table header row ("Invoice ... Description ... Amount")
+    // Locate table header row ("Invoice ... Description ... Amount", even if left "Invoice" or letters are clipped)
     let tableHeaderIdx = -1;
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i];
-      if (
-        /\bInvoice\b/i.test(l) &&
-        (/\bDescription\b/i.test(l) || /\bAmount\b/i.test(l) || /\bAccount\b/i.test(l))
-      ) {
+      const hasInv = /\bInv[o0]ice\b/i.test(l);
+      const hasAcc = /\bAcc[o0]unt\s*Num/i.test(l);
+      const hasDesc = /Descripti[o0]n/i.test(l);
+      const hasAmt = /\bAm[o0]unt\b/i.test(l);
+      const hasDisc = /\bDisc/i.test(l);
+      const hits = (hasInv ? 1 : 0) + (hasAcc ? 1 : 0) + (hasDesc ? 1 : 0) + (hasAmt ? 1 : 0) + (hasDisc ? 1 : 0);
+      if (hits >= 2) {
         tableHeaderIdx = i;
         break;
       }
@@ -3054,10 +3200,10 @@
         vendorName = candidate;
       }
 
-      // Vendor ID (tolerant of OCR misreads like "Vendor 1D", "Vendor lD", "Vend0r ID", "Vender ID")
+      // Vendor ID (tolerant of clipped/garbled OCR like "endor ID _ MONTEBELLO", "Vendor 1D", "Vend0r |D")
       if (!vendorId) {
         const vidMatch = line.match(
-          /\bV[ae]nd[o0e]r\s*[Il1\|!][D0Oo]\b[\s:\-\|\.]*(.*)$/i
+          /\b(?:V[ae]nd[o0e]r|[ae]?nd[o0e]r)\s*[Il1\|!]{1,2}[D0Oo]\b[\s:\-\|\._]*(.*)$/i
         );
         if (vidMatch) {
           let candidate = vidMatch[1].trim();
@@ -3094,14 +3240,14 @@
       }
     }
 
-    // Fallback Vendor ID: handle garbled label on the line immediately after Payee (e.g. "dor lD MONTEBELLO Account #:")
+    // Fallback Vendor ID: handle garbled label on the line immediately after Payee (e.g. "dor lD _ MONTEBELLO Account #:")
     if (!vendorId && vendorName) {
       for (let i = 0; i < headerEnd - 1; i++) {
         if (!/\bPayee\b/i.test(lines[i])) continue;
         const nextLine = lines[i + 1];
         if (!nextLine || /\bInvoice\b/i.test(nextLine)) break;
         const afterLabel = nextLine.match(
-          /(?:[Il1\|!][D0Oo]|[A-Za-z]*d[o0e]r\s*[Il1\|!][D0Oo]|:\s*)[\s:\-\|\.]*([A-Z0-9][A-Z0-9&\-_]{2,29})\b/i
+          /(?:[Il1\|!][D0Oo]|[A-Za-z]*d[o0e]r\s*[Il1\|!][D0Oo]|:\s*)[\s:\-\|\._]*([A-Z0-9][A-Z0-9&\-_]{2,29})\b/i
         );
         if (afterLabel) {
           const cand = afterLabel[1].trim();
@@ -3314,7 +3460,7 @@
           pageLabel +
           (deg === 0 ? "..." : " (auto-rotating " + deg + "°)...")
       );
-      const targetCanvas = rotateCanvas(processedCanvas, deg);
+      const targetCanvas = cropNonEmptyStubArea(rotateCanvas(processedCanvas, deg));
       const res = await worker.recognize(targetCanvas);
       const rawText = (res && res.data && res.data.text) || "";
       const lines = rawText
